@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HowItWorksAnimation } from "../components/how-it-works/HowItWorksAnimation";
 import { Navbar } from "../components/Navbar";
 
 export default function Home() {
@@ -38,41 +39,20 @@ export default function Home() {
         </section>
 
         {/* Value / How it works */}
-        <section id="how-it-works" className="border-t border-brown-200 bg-brown-100/50 py-20">
+        <section
+          id="how-it-works"
+          className="border-t border-brown-200 bg-brown-100/50 py-20 overflow-hidden"
+        >
           <div className="mx-auto max-w-6xl px-6">
             <h2 className="text-center text-2xl font-semibold text-brown-900 sm:text-3xl">
               Simple, focused collaboration
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-center text-brown-600">
-              Create spaces, add ideas, vote, and turn the best ones into next steps—all in one place.
+              Watch how teams turn ideas into action in real time—from kickoff call to demo-ready
+              mockup.
             </p>
-            <div className="mt-16 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-              {[
-                {
-                  title: "Capture",
-                  description: "Add ideas as cards. Tag, comment, and attach context so nothing gets lost.",
-                  step: "01",
-                },
-                {
-                  title: "Align",
-                  description: "Vote and prioritize as a team. See what matters most without endless meetings.",
-                  step: "02",
-                },
-                {
-                  title: "Execute",
-                  description: "Convert top ideas into tasks and track progress so ideas become results.",
-                  step: "03",
-                },
-              ].map((item) => (
-                <div
-                  key={item.step}
-                  className="rounded-xl border border-brown-200 bg-brown-50 p-6 shadow-sm"
-                >
-                  <span className="text-sm font-medium text-brown-500">{item.step}</span>
-                  <h3 className="mt-2 text-lg font-semibold text-brown-900">{item.title}</h3>
-                  <p className="mt-2 text-brown-600">{item.description}</p>
-                </div>
-              ))}
+            <div className="mt-12">
+              <HowItWorksAnimation />
             </div>
           </div>
         </section>
