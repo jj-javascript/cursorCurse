@@ -19,6 +19,14 @@ type Props = {
 
 const JOIN_STAGGER_MS = 900;
 
+/** Corner positions so bubbles sit over the board like live video (clear “Demo ready” badge). */
+const OVERLAY_POSITIONS = [
+  "top-4 left-3 sm:top-5 sm:left-6",
+  "top-4 right-3 sm:top-5 sm:right-6",
+  "bottom-16 left-3 sm:bottom-20 sm:left-6",
+  "bottom-16 right-3 sm:bottom-20 sm:right-6",
+];
+
 export function VideoCallTiles({
   joinProgress,
   activeSpeaker,
@@ -27,7 +35,7 @@ export function VideoCallTiles({
 }: Props) {
   return (
     <div
-      className={`grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4 ${className}`}
+      className={`pointer-events-none absolute inset-0 z-30 ${className}`}
       aria-hidden
     >
       {MEMBER_NAMES.map((name, index) => {
@@ -35,68 +43,74 @@ export function VideoCallTiles({
         const visible =
           reduceMotion ? true : joinProgress >= delay || joinProgress >= 0.99;
         const bg = VIDEO_TILE_BACKGROUNDS[index % VIDEO_TILE_BACKGROUNDS.length];
+        const pos = OVERLAY_POSITIONS[index] ?? OVERLAY_POSITIONS[0];
 
         return (
           <motion.div
             key={name}
-            initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 12 }}
+            initial={reduceMotion ? false : { opacity: 0, scale: 0.85 }}
             animate={
-              visible
-                ? { opacity: 1, scale: 1, y: 0 }
-                : { opacity: 0, scale: 0.92, y: 12 }
+              visible ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.85 }
             }
             transition={
               reduceMotion
                 ? { duration: 0 }
-                : { type: "spring", stiffness: 260, damping: 22, delay: index * 0.12 }
+                : { type: "spring", stiffness: 280, damping: 22, delay: index * 0.12 }
             }
-            className="relative overflow-hidden rounded-xl border border-brown-200/80 shadow-md ring-1 ring-white/60"
-            style={{ background: bg }}
+            className={`absolute ${pos}`}
           >
-            {/* Notification ping on join */}
-            {visible && !reduceMotion && (
-              <motion.span
-                className="pointer-events-none absolute right-2 top-2 h-2 w-2 rounded-full bg-teal-500 shadow-[0_0_8px_rgba(20,184,166,0.8)]"
-                initial={{ scale: 0 }}
-                animate={{ scale: [0, 1.2, 1] }}
-                transition={{ duration: 0.45, delay: index * 0.12 }}
-              />
-            )}
-            <div className="flex flex-col items-center gap-2 p-3 sm:p-4">
-              <motion.div
-                className="relative h-14 w-14 overflow-hidden rounded-full border-2 border-white shadow-lg ring-2 ring-brown-200/50 sm:h-16 sm:w-16"
-                animate={
-                  reduceMotion
-                    ? {}
-                    : activeSpeaker >= 0 && activeSpeaker === index
-                      ? {
-                          boxShadow: [
-                            "0 8px 24px rgba(43, 24, 16, 0.12)",
-                            "0 8px 28px rgba(20, 184, 166, 0.35)",
-                            "0 8px 24px rgba(43, 24, 16, 0.12)",
-                          ],
-                        }
-                      : {}
-                }
-                transition={
-                  reduceMotion
-                    ? {}
-                    : { repeat: Infinity, duration: 2.4, ease: "easeInOut" }
-                }
+            <div
+              className="relative flex flex-col items-center"
+              style={{ willChange: "transform" }}
+            >
+              {/* Pastel ring + circular video */}
+              <div
+                className="rounded-full p-[3px] shadow-lg ring-2 ring-white/90"
+                style={{ background: bg }}
               >
-                <Image
-                  src={MEMBER_PORTRAITS[index]}
-                  alt=""
-                  width={128}
-                  height={128}
-                  className="h-full w-full object-cover"
-                  sizes="64px"
-                  unoptimized
+                <motion.div
+                  className="relative h-12 w-12 overflow-hidden rounded-full border-2 border-white sm:h-14 sm:w-14 md:h-16 md:w-16"
+                  animate={
+                    reduceMotion
+                      ? {}
+                      : activeSpeaker >= 0 && activeSpeaker === index
+                        ? {
+                            boxShadow: [
+                              "0 4px 16px rgba(43, 24, 16, 0.15)",
+                              "0 4px 22px rgba(20, 184, 166, 0.45)",
+                              "0 4px 16px rgba(43, 24, 16, 0.15)",
+                            ],
+                          }
+                        : { boxShadow: "0 4px 16px rgba(43, 24, 16, 0.15)" }
+                  }
+                  transition={
+                    reduceMotion
+                      ? {}
+                      : { repeat: Infinity, duration: 2.4, ease: "easeInOut" }
+                  }
+                >
+                  <Image
+                    src={MEMBER_PORTRAITS[index]}
+                    alt=""
+                    width={128}
+                    height={128}
+                    className="h-full w-full object-cover"
+                    sizes="64px"
+                    unoptimized
+                  />
+                </motion.div>
+              </div>
+              {visible && !reduceMotion && (
+                <motion.span
+                  className="pointer-events-none absolute -right-0.5 -top-0.5 z-10 h-2.5 w-2.5 rounded-full border-2 border-white bg-teal-500 shadow-[0_0_10px_rgba(20,184,166,0.85)]"
+                  initial={{ scale: 0 }}
+                  animate={{ scale: [0, 1.15, 1] }}
+                  transition={{ duration: 0.45, delay: index * 0.12 }}
                 />
-              </motion.div>
-              <p className="w-full truncate text-center text-xs font-medium text-brown-800 sm:text-sm">
+              )}
+              <span className="pointer-events-none mt-1 max-w-[5.5rem] truncate rounded-full border border-brown-200/90 bg-white/95 px-2 py-0.5 text-center text-[9px] font-semibold leading-tight text-brown-800 shadow-sm sm:max-w-[6.5rem] sm:text-[10px]">
                 {name.split(" ")[0]}
-              </p>
+              </span>
             </div>
           </motion.div>
         );

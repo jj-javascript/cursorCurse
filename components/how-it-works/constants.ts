@@ -70,3 +70,19 @@ export const MEMBER_PORTRAITS = [
 ];
 
 export const MEMBER_NAMES = ["Maya Chen", "Jordan Ali", "Priya Patel", "Sam Okonkwo"];
+
+export type CollaborationTool = "draw" | "shape" | "sticky" | "connector";
+
+export const MEMBER_CURSOR_COLORS = [
+  "#0F766E", // teal
+  "#1D4ED8", // blue
+  "#D97706", // amber
+  "#7C3AED", // violet
+];
+
+export const MEMBER_TOOLS: CollaborationTool[] = [
+  "draw",
+  "shape",
+  "sticky",
+  "connector",
+];

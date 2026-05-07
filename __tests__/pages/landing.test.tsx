@@ -21,6 +21,6 @@ describe("Landing page", () => {
 
   it("renders How it works section", () => {
     render(<Home />);
-    expect(screen.getByText(/Simple, focused collaboration/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /how it works/i })).toBeInTheDocument();
   });
 });

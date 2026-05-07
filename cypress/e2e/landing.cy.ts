@@ -17,6 +17,6 @@ describe("Landing page", () => {
 
   it("has a link to dashboard in nav when navigating", () => {
     cy.get('a[href="#how-it-works"]').click();
-    cy.contains("Simple, focused collaboration").should("be.visible");
+    cy.contains("How it works").should("be.visible");
   });
 });

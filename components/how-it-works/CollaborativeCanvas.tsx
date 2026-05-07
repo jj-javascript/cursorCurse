@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import type { ReactNode } from "react";
 import { AnimatedStickyNotes, MockupAssembly } from "./AnimatedElements";
 import { AmbientDecorations } from "./AmbientDecorations";
 import type { AnimationPhase as Phase } from "./constants";
@@ -9,6 +10,7 @@ type Props = {
   phase: Phase;
   phaseProgress: number;
   reduceMotion: boolean;
+  floatingOverlay?: ReactNode;
   className?: string;
 };
 
@@ -16,6 +18,7 @@ export function CollaborativeCanvas({
   phase,
   phaseProgress,
   reduceMotion,
+  floatingOverlay,
   className = "",
 }: Props) {
   const showBoard =
@@ -25,7 +28,7 @@ export function CollaborativeCanvas({
 
   return (
     <div
-      className={`relative mx-auto w-full max-w-3xl ${className}`}
+      className={`relative mx-auto w-full max-w-5xl ${className}`}
       aria-hidden
     >
       {/* Soft ambient glow */}
@@ -72,10 +75,17 @@ export function CollaborativeCanvas({
           <span className="text-xs font-medium text-brown-600">
             Shared canvas · Ideata
           </span>
-          <span className="w-12" />
+          <div className="flex items-center gap-2 text-brown-400" aria-hidden>
+            <span className="h-0.5 w-3 rounded-full bg-current opacity-80" />
+            <span className="h-2.5 w-2.5 rounded-sm border border-current opacity-80" />
+            <span className="relative h-2.5 w-2.5 opacity-80">
+              <span className="absolute left-1/2 top-1/2 h-0.5 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-full bg-current" />
+              <span className="absolute left-1/2 top-1/2 h-0.5 w-3 -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-current" />
+            </span>
+          </div>
         </div>
 
-        <div className="relative min-h-[200px] p-4 sm:min-h-[240px] sm:p-6">
+        <div className="relative min-h-[280px] p-4 sm:min-h-[340px] sm:p-6 md:min-h-[380px]">
           <AmbientDecorations
             phase={phase}
             phaseProgress={phaseProgress}
@@ -95,9 +105,15 @@ export function CollaborativeCanvas({
             />
           )}
 
+          {floatingOverlay && (
+            <div className="pointer-events-none absolute inset-0 z-20">
+              {floatingOverlay}
+            </div>
+          )}
+
           {/* Final badge */}
           <motion.div
-            className="pointer-events-none absolute bottom-3 right-3 sm:bottom-4 sm:right-4"
+            className="pointer-events-none absolute bottom-3 right-3 z-40 sm:bottom-4 sm:right-4"
             initial={false}
             animate={
               phase === "reveal"

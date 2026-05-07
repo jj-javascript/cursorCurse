@@ -38,22 +38,83 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Value / How it works */}
+        {/* How it works */}
         <section
           id="how-it-works"
           className="border-t border-brown-200 bg-brown-100/50 py-20 overflow-hidden"
         >
           <div className="mx-auto max-w-6xl px-6">
             <h2 className="text-center text-2xl font-semibold text-brown-900 sm:text-3xl">
-              Simple, focused collaboration
+              How it works
             </h2>
-            <p className="mx-auto mt-3 max-w-xl text-center text-brown-600">
-              Watch how teams turn ideas into action in real time—from kickoff call to demo-ready
-              mockup.
+            <p className="mx-auto mt-3 max-w-2xl text-center text-brown-600">
+              From scheduling to shipping—a simple flow your whole team can follow.
             </p>
-            <div className="mt-12">
-              <HowItWorksAnimation />
-            </div>
+
+            <ol className="mx-auto mt-14 max-w-4xl list-none space-y-14 sm:space-y-16">
+              <li>
+                <div className="flex flex-col gap-3 sm:flex-row sm:gap-6">
+                  <span
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brown-800 text-sm font-semibold text-brown-50 shadow-sm"
+                    aria-hidden
+                  >
+                    1
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-lg font-semibold text-brown-900 sm:text-xl">
+                      Schedule a call with your team
+                    </h3>
+                    <p className="mt-2 text-brown-600">
+                      Set a time, send invites, and show up aligned—so when you open the canvas,
+                      everyone’s ready to contribute.
+                    </p>
+                  </div>
+                </div>
+              </li>
+
+              <li>
+                <div className="flex flex-col gap-3 sm:flex-row sm:gap-6">
+                  <span
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brown-800 text-sm font-semibold text-brown-50 shadow-sm"
+                    aria-hidden
+                  >
+                    2
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-6">
+                    <div>
+                      <h3 className="text-lg font-semibold text-brown-900 sm:text-xl">
+                        Bring your ideas to life together
+                      </h3>
+                      <p className="mt-2 text-brown-600">
+                        Brainstorm on a shared canvas in real time—notes, connections, and a
+                        working mockup that evolves as your team talks.
+                      </p>
+                    </div>
+                    <HowItWorksAnimation />
+                  </div>
+                </div>
+              </li>
+
+              <li>
+                <div className="flex flex-col gap-3 sm:flex-row sm:gap-6">
+                  <span
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brown-800 text-sm font-semibold text-brown-50 shadow-sm"
+                    aria-hidden
+                  >
+                    3
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-lg font-semibold text-brown-900 sm:text-xl">
+                      Share your designs or save to continue working on later
+                    </h3>
+                    <p className="mt-2 text-brown-600">
+                      Export or share a link with stakeholders, or leave everything in the
+                      workspace—pick up right where you left off whenever you’re ready.
+                    </p>
+                  </div>
+                </div>
+              </li>
+            </ol>
           </div>
         </section>
 
