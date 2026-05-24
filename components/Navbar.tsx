@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { SignedIn, SignedOut, SignOutButton, UserButton } from "@clerk/nextjs";
+import { OrganizationSwitcher } from "./org/OrganizationSwitcher";
 
 export function Navbar() {
   return (
@@ -65,6 +66,13 @@ export function Navbar() {
             >
               Profile
             </Link>
+            <Link
+              href="/org"
+              className="text-sm text-brown-600 hover:text-brown-900 transition-colors"
+            >
+              Org
+            </Link>
+            <OrganizationSwitcher />
             <SignOutButton signOutOptions={{ redirectUrl: "/" }}>
               <button
                 type="button"

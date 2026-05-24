@@ -109,6 +109,7 @@ export default defineSchema({
     teamId: v.optional(v.id("teams")),
   })
     .index("by_owner", ["ownerId"])
+    .index("by_owner_scope", ["ownerId", "scope"])
     .index("by_share_token", ["shareToken"])
     .index("by_org", ["organizationId"])
     .index("by_team", ["teamId"]),

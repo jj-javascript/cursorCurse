@@ -82,10 +82,11 @@ export const upsertFromWebhook = internalMutation({
       .query("users")
       .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkUserId))
       .first();
-    if (!user && args.email) {
+    const webhookEmail = args.email;
+    if (!user && webhookEmail) {
       user = await ctx.db
         .query("users")
-        .withIndex("by_email", (q) => q.eq("email", args.email))
+        .withIndex("by_email", (q) => q.eq("email", webhookEmail))
         .first();
     }
     if (!user) {

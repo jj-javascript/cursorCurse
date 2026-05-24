@@ -4,6 +4,10 @@ import { ConvexError } from "convex/values";
 import { v } from "convex/values";
 import { action } from "./_generated/server";
 import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+
+const apiAny = api as any;
+const internalAny = internal as any;
 
 function clerkHeaders() {
   const secret = process.env.CLERK_SECRET_KEY;
@@ -33,7 +37,7 @@ export const createOrganizationInvite = action({
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new ConvexError("Not authenticated");
 
-    const org = await ctx.runQuery(api.organizations.get, {
+    const org = await ctx.runQuery(apiAny.organizations.get, {
       organizationId: args.organizationId,
     });
     if (!org) throw new ConvexError("Organization not found");
@@ -68,7 +72,7 @@ export const createOrganizationInvite = action({
     if (!currentUser) throw new ConvexError("User not found");
 
     const inviteId = await ctx.runMutation(
-      internal.orgInvites.mirrorPendingInvite,
+      internalAny.orgInvites.mirrorPendingInvite,
       {
         organizationId: args.organizationId,
         clerkInvitationId: data.id,
@@ -93,14 +97,19 @@ export const revokeOrganizationInvite = action({
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new ConvexError("Not authenticated");
 
-    const org = await ctx.runQuery(api.organizations.get, {
+    const org = await ctx.runQuery(apiAny.organizations.get, {
       organizationId: args.organizationId,
     });
     if (!org) throw new ConvexError("Organization not found");
 
-    const invites = await ctx.runQuery(api.orgInvites.listPendingByOrg, {
+    const invites = (await ctx.runQuery(apiAny.orgInvites.listPendingByOrg, {
       organizationId: args.organizationId,
-    });
+    })) as Array<{
+      _id: Id<"orgInvites">;
+      clerkInvitationId?: string;
+      email: string;
+      role: "admin" | "member";
+    }>;
     const invite = invites.find((i) => i._id === args.inviteId);
     if (!invite?.clerkInvitationId) {
       throw new ConvexError("Invite not found");
@@ -119,7 +128,7 @@ export const revokeOrganizationInvite = action({
       throw new ConvexError(`Failed to revoke invite: ${err}`);
     }
 
-    await ctx.runMutation(internal.orgInvites.upsertFromWebhook, {
+    await ctx.runMutation(internalAny.orgInvites.upsertFromWebhook, {
       clerkInvitationId: invite.clerkInvitationId,
       clerkOrgId: org.clerkOrgId,
       email: invite.email,

@@ -48,9 +48,6 @@ interface BoardCanvasProps {
 }
 
 export function BoardCanvas({ boardId, currentUser, onAddImageRef }: BoardCanvasProps) {
-  // #region agent log
-  fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'BoardCanvas.tsx:49',message:'BoardCanvas render entry',data:{boardId,hasCurrentUser:!!currentUser},timestamp:Date.now(),hypothesisId:'H1-H3'})}).catch(()=>{});
-  // #endregion
   const board = useQuery(api.boards.get, { boardId });
   const presence = useQuery(api.boards.getPresence, { boardId });
   const saveMutation = useMutation(api.boards.save);
@@ -339,14 +336,7 @@ export function BoardCanvas({ boardId, currentUser, onAddImageRef }: BoardCanvas
     }
   }
 
-  // #region agent log
-  fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'BoardCanvas.tsx:early-return-check',message:'Board state before early returns',data:{boardIsUndefined:board===undefined,boardIsNull:board===null,boardHasElements:!!board?.elements,initialLoadDone:initialLoadDone.current},timestamp:Date.now(),hypothesisId:'H3'})}).catch(()=>{});
-  // #endregion
-
   if (board === undefined) {
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'BoardCanvas.tsx:early-return-loading',message:'Returning loading state',data:{},timestamp:Date.now(),hypothesisId:'H3'})}).catch(()=>{});
-    // #endregion
     return (
       <div className="flex h-full w-full items-center justify-center bg-brown-100">
         <span className="text-brown-600">Loading board…</span>
@@ -355,9 +345,6 @@ export function BoardCanvas({ boardId, currentUser, onAddImageRef }: BoardCanvas
   }
 
   if (board === null) {
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'BoardCanvas.tsx:early-return-null',message:'Board not found',data:{},timestamp:Date.now(),hypothesisId:'H3'})}).catch(()=>{});
-    // #endregion
     return (
       <div className="flex h-full w-full items-center justify-center bg-brown-100">
         <span className="text-brown-600">Board not found</span>
@@ -365,17 +352,10 @@ export function BoardCanvas({ boardId, currentUser, onAddImageRef }: BoardCanvas
     );
   }
 
-  // #region agent log
-  fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'BoardCanvas.tsx:render-excalidraw',message:'Rendering Excalidraw component',data:{hasInitialElements:!!(initialData?.elements?.length),hasExcalidrawAPI:!!excalidrawAPI,isCollaborating:!!presence?.length},timestamp:Date.now(),hypothesisId:'H2-H4'})}).catch(()=>{});
-  // #endregion
-
   return (
     <div className="h-full w-full">
       <Excalidraw
         excalidrawAPI={(api) => {
-          // #region agent log
-          fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'BoardCanvas.tsx:excalidrawAPI-callback',message:'excalidrawAPI callback fired',data:{apiReceived:!!api},timestamp:Date.now(),hypothesisId:'H4'})}).catch(()=>{});
-          // #endregion
           setExcalidrawAPI(api);
         }}
         initialData={initialData as any}

@@ -54,26 +54,14 @@ export default function MeetingPage() {
   }, [isLoaded, user, getOrCreateByClerkId]);
 
   const handleJoin = useCallback(async () => {
-    // #region agent log
-    fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'meeting/page.tsx:handleJoin',message:'handleJoin called',data:{convexUserId,meetingId},timestamp:Date.now(),hypothesisId:'H4+H5'})}).catch(()=>{});
-    // #endregion
     if (!convexUserId) return;
     setJoinError(null);
     setVideoError(null);
     userLeftRef.current = false;
     try {
-      const room = await joinMeeting({
-        meetingId,
-        userId: convexUserId,
-      });
-      // #region agent log
-      fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'meeting/page.tsx:handleJoin:success',message:'joinMeeting returned roomName',data:{room},timestamp:Date.now(),hypothesisId:'H4'})}).catch(()=>{});
-      // #endregion
+      const room = await joinMeeting({ meetingId });
       setRoomName(room);
     } catch (err) {
-      // #region agent log
-      fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'meeting/page.tsx:handleJoin:error',message:'joinMeeting threw',data:{error:err instanceof Error ? err.message : String(err)},timestamp:Date.now(),hypothesisId:'H4'})}).catch(()=>{});
-      // #endregion
       setJoinError(err instanceof Error ? err.message : "Failed to join");
     }
   }, [meetingId, joinMeeting, convexUserId]);
@@ -143,11 +131,6 @@ export default function MeetingPage() {
       </div>
     );
   }
-
-  // #region agent log
-  const renderBranch = (meeting.platform === "zoom" || meeting.platform === "google_meet") ? "zoom/meet" : !roomName ? "pre-join" : "active-video";
-  fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'meeting/page.tsx:render',message:'Render branch',data:{renderBranch,roomName,platform:meeting.platform,status:meeting.status,meetingId:meeting._id},timestamp:Date.now(),hypothesisId:'H2+H3'})}).catch(()=>{});
-  // #endregion
 
   return (
     <div className="flex h-screen flex-col">

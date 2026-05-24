@@ -34,14 +34,8 @@ export function VideoRoom({
         participantName,
         participantIdentity,
       });
-      // #region agent log
-      fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'VideoRoom.tsx:connect:success',message:'Got LiveKit token',data:{hasToken:!!t,tokenLen:t?.length},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{});
-      // #endregion
       setToken(t);
     } catch (err) {
-      // #region agent log
-      fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'VideoRoom.tsx:connect:error',message:'Token fetch failed',data:{error:err instanceof Error ? err.message : String(err)},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{});
-      // #endregion
       setError(err instanceof Error ? err.message : "Failed to get token");
     }
   }, [getToken, roomName, participantName, participantIdentity]);
@@ -93,9 +87,7 @@ export function VideoRoom({
     );
   }
 
-  // #region agent log
   const handleDisconnected = () => {
-    fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'VideoRoom.tsx:onDisconnected',message:'LiveKit onDisconnected fired',data:{roomName,livekitUrl,hadConnected:hasConnectedRef.current},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{});
     if (!hasConnectedRef.current) {
       onConnectionError?.(
         "Could not connect to the video server. Check that NEXT_PUBLIC_LIVEKIT_URL is correct in .env.local and restart the dev server."
@@ -103,7 +95,6 @@ export function VideoRoom({
     }
     onDisconnected?.();
   };
-  // #endregion
 
   return (
     <LiveKitRoom

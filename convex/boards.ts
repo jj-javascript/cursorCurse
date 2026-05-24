@@ -92,7 +92,12 @@ export const get = query({
   args: { boardId: v.id("boards") },
   returns: v.union(v.object(boardReturnFields), v.null()),
   handler: async (ctx, args) => {
-    return await ctx.db.get(args.boardId);
+    const board = await ctx.db.get(args.boardId);
+    if (!board) {
+      return null;
+    }
+    const allowed = await requireBoardAccess(ctx, args.boardId);
+    return allowed.board;
   },
 });
 
@@ -100,6 +105,10 @@ export const list = query({
   args: { ownerId: v.id("users") },
   returns: v.array(v.object(boardReturnFields)),
   handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    if (args.ownerId !== user._id) {
+      throw new ConvexError("Cannot list boards for another user");
+    }
     return await ctx.db
       .query("boards")
       .withIndex("by_owner", (q) => q.eq("ownerId", args.ownerId))
@@ -219,7 +228,7 @@ export const listWithShareCounts = query({
 });
 
 export const listSharedWithMe = query({
-  args: { userId: v.id("users") },
+  args: {},
   returns: v.array(
     v.object({
       _id: v.id("boards"),
@@ -235,10 +244,11 @@ export const listSharedWithMe = query({
       role: v.union(v.literal("viewer"), v.literal("editor")),
     })
   ),
-  handler: async (ctx, args) => {
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
     const shares = await ctx.db
       .query("boardShares")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
       .collect();
     const boards: Array<{
       _id: (typeof shares)[0]["boardId"];
@@ -369,8 +379,10 @@ export const updatePriority = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const board = await ctx.db.get(args.boardId);
-    if (!board) throw new Error("Board not found");
+    const { board, user } = await requireBoardAccess(ctx, args.boardId);
+    if (board.ownerId !== user._id) {
+      throw new ConvexError("Only the owner can change board priority");
+    }
     await ctx.db.patch(args.boardId, { priority: args.priority ?? undefined });
     return null;
   },
@@ -388,8 +400,10 @@ export const generateShareLink = mutation({
   args: { boardId: v.id("boards") },
   returns: v.string(),
   handler: async (ctx, args) => {
-    const board = await ctx.db.get(args.boardId);
-    if (!board) throw new Error("Board not found");
+    const { board, user } = await requireBoardAccess(ctx, args.boardId);
+    if (board.ownerId !== user._id) {
+      throw new ConvexError("Only the owner can generate a share link");
+    }
     if (board.shareToken) return board.shareToken;
     const token = randomShareToken();
     await ctx.db.patch(args.boardId, { shareToken: token });
@@ -401,8 +415,10 @@ export const revokeShareLink = mutation({
   args: { boardId: v.id("boards") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const board = await ctx.db.get(args.boardId);
-    if (!board) throw new Error("Board not found");
+    const { board, user } = await requireBoardAccess(ctx, args.boardId);
+    if (board.ownerId !== user._id) {
+      throw new ConvexError("Only the owner can revoke a share link");
+    }
     await ctx.db.patch(args.boardId, { shareToken: undefined });
     return null;
   },
@@ -442,8 +458,10 @@ export const addShare = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const board = await ctx.db.get(args.boardId);
-    if (!board) throw new Error("Board not found");
+    const { board, user: currentUser } = await requireBoardAccess(ctx, args.boardId);
+    if (board.ownerId !== currentUser._id) {
+      throw new ConvexError("Only the owner can add collaborators");
+    }
     const user = await ctx.db
       .query("users")
       .withIndex("by_email", (q) => q.eq("email", args.email.toLowerCase()))
@@ -475,6 +493,10 @@ export const removeShare = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const { board, user } = await requireBoardAccess(ctx, args.boardId);
+    if (board.ownerId !== user._id) {
+      throw new ConvexError("Only the owner can remove collaborators");
+    }
     const existing = await ctx.db
       .query("boardShares")
       .withIndex("by_board_user", (q) =>
@@ -498,6 +520,10 @@ export const getShares = query({
     })
   ),
   handler: async (ctx, args) => {
+    const { board, user } = await requireBoardAccess(ctx, args.boardId);
+    if (board.ownerId !== user._id) {
+      throw new ConvexError("Only the owner can view board shares");
+    }
     const shares = await ctx.db
       .query("boardShares")
       .withIndex("by_board", (q) => q.eq("boardId", args.boardId))
@@ -539,6 +565,7 @@ export const updatePresence = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    await requireBoardAccess(ctx, args.boardId);
     const lastActive = Date.now();
     const existing = await ctx.db
       .query("boardPresence")
@@ -586,6 +613,7 @@ export const getPresence = query({
     })
   ),
   handler: async (ctx, args) => {
+    await requireBoardAccess(ctx, args.boardId);
     const cutoff = Date.now() - PRESENCE_TTL_MS;
     const all = await ctx.db
       .query("boardPresence")
@@ -613,6 +641,7 @@ export const removePresence = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    await requireBoardAccess(ctx, args.boardId);
     const existing = await ctx.db
       .query("boardPresence")
       .withIndex("by_board_clerk", (q) =>

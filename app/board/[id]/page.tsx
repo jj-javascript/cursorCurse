@@ -73,10 +73,6 @@ export default function BoardPage() {
 
   const collaborators = presence ?? [];
 
-  // #region agent log
-  if (typeof window !== 'undefined') { fetch('http://127.0.0.1:7242/ingest/f4184da3-d841-4337-b105-2729fa0b958d',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'board/[id]/page.tsx:render',message:'BoardPage rendering',data:{boardId,hasUser:!!user,collaboratorsCount:collaborators.length},timestamp:Date.now(),hypothesisId:'H1'})}).catch(()=>{}); }
-  // #endregion
-
   return (
     <div className="flex h-screen flex-col">
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-brown-200 bg-brown-50 px-4">

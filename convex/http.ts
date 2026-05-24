@@ -3,6 +3,8 @@ import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Webhook } from "svix";
 
+const internalAny = internal as any;
+
 const http = httpRouter();
 
 http.route({
@@ -23,7 +25,7 @@ http.route({
     try {
       const wh = new Webhook(secret);
       const event = wh.verify(payload, headers) as { type: string; data: unknown };
-      await ctx.runAction(internal.clerkWebhooks.handleClerkEvent, {
+      await ctx.runAction(internalAny.clerkWebhooks.handleClerkEvent, {
         payload: event,
       });
     } catch {

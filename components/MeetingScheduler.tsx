@@ -8,13 +8,11 @@ import type { Id } from "../convex/_generated/dataModel";
 type MeetingPlatform = "livekit" | "zoom" | "google_meet";
 
 interface MeetingSchedulerProps {
-  hostId: Id<"users">;
   boardId?: Id<"boards"> | null;
   onScheduled?: (meetingId: Id<"meetings">) => void;
 }
 
 export function MeetingScheduler({
-  hostId,
   boardId,
   onScheduled,
 }: MeetingSchedulerProps) {
@@ -73,7 +71,6 @@ export function MeetingScheduler({
       const scheduledAt = new Date(`${date}T${time}`).getTime();
       const meetingId = await scheduleMeeting({
         title: title.trim(),
-        hostId,
         boardId: boardId ?? undefined,
         scheduledAt,
         durationMinutes,

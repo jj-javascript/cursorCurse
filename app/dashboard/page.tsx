@@ -1,70 +1,61 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useUser } from "@clerk/nextjs";
+import { useRouter } from "next/navigation";
+import { useOrganization, useUser } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Navbar } from "../../components/Navbar";
 import { MeetingScheduler } from "../../components/MeetingScheduler";
-import { SwipeBoardCard } from "../../components/SwipeBoardCard";
-
-type BoardAction = "rename" | "priority" | "share" | "delete";
+import { ProjectScopePicker, type ProjectScope } from "../../components/org/ProjectScopePicker";
 
 export default function DashboardPage() {
+  const apiAny = api as any;
+  const router = useRouter();
   const { user, isLoaded } = useUser();
+  const { organization } = useOrganization();
   const [convexUserId, setConvexUserId] = useState<Id<"users"> | null>(null);
+  const [selectedTeamId, setSelectedTeamId] = useState<Id<"teams"> | undefined>(undefined);
+  const [newBoardScope, setNewBoardScope] = useState<ProjectScope>("personal");
   const [showScheduler, setShowScheduler] = useState(false);
   const [showNewBoard, setShowNewBoard] = useState(false);
   const [newBoardTitle, setNewBoardTitle] = useState("");
-  const [boardAction, setBoardAction] = useState<{
-    boardId: Id<"boards">;
-    action: BoardAction;
-    title: string;
-  } | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [shareEmail, setShareEmail] = useState("");
-  const [shareRole, setShareRole] = useState<"viewer" | "editor">("editor");
-  const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
-  const [showDeleteAllMeetingsConfirm, setShowDeleteAllMeetingsConfirm] = useState(false);
   const newBoardInputRef = useRef<HTMLInputElement>(null);
-  const renameInputRef = useRef<HTMLInputElement>(null);
   const getOrCreateByClerkId = useMutation(api.users.getOrCreateByClerkId);
   const createBoard = useMutation(api.boards.create);
-  const updateTitle = useMutation(api.boards.updateTitle);
-  const updatePriority = useMutation(api.boards.updatePriority);
   const removeBoard = useMutation(api.boards.remove);
-  const removeAllBoards = useMutation(api.boards.removeAllByOwner);
-  const removeAllMeetings = useMutation(api.meetings.removeAllByHost);
-  const generateShareLink = useMutation(api.boards.generateShareLink);
-  const revokeShareLink = useMutation(api.boards.revokeShareLink);
-  const addShare = useMutation(api.boards.addShare);
-  const removeShare = useMutation(api.boards.removeShare);
-  const boards = useQuery(
-    api.boards.listWithShareCounts,
-    convexUserId ? { ownerId: convexUserId } : "skip"
+  const convexOrg = useQuery(
+    apiAny.organizations.getByClerkOrgId,
+    organization?.id ? { clerkOrgId: organization.id } : "skip"
+  );
+  const teams = useQuery(
+    apiAny.teamMembers.listTeamsForCurrentUser,
+    convexOrg?._id ? { organizationId: convexOrg._id } : "skip"
+  ) as
+    | Array<{
+        _id: Id<"teams">;
+        name: string;
+        description?: string;
+        role: "lead" | "member";
+      }>
+    | undefined;
+  const personalBoards = useQuery(api.boards.listPersonal, {});
+  const orgBoards = useQuery(
+    api.boards.listByOrg,
+    convexOrg?._id ? { organizationId: convexOrg._id } : "skip"
+  );
+  const teamBoards = useQuery(
+    api.boards.listByTeam,
+    selectedTeamId ? { teamId: selectedTeamId } : "skip"
   );
   const sharedBoards = useQuery(
     api.boards.listSharedWithMe,
-    convexUserId ? { userId: convexUserId } : "skip"
+    convexUserId ? {} : "skip"
   );
-  const boardShares = useQuery(
-    api.boards.getShares,
-    boardAction?.action === "share" && boardAction?.boardId
-      ? { boardId: boardAction.boardId }
-      : "skip"
-  );
-  const boardForShareLink = useQuery(
-    api.boards.get,
-    boardAction?.action === "share" && boardAction?.boardId
-      ? { boardId: boardAction.boardId }
-      : "skip"
-  );
-  const meetings = useQuery(
-    api.meetings.list,
-    convexUserId ? { hostId: convexUserId } : "skip"
-  );
+  const meetings = useQuery(api.meetings.list, convexUserId ? {} : "skip");
+  const currentUser = useQuery(api.users.getCurrent, convexUserId ? {} : "skip");
 
   useEffect(() => {
     if (!isLoaded || !user) return;
@@ -80,122 +71,77 @@ export default function DashboardPage() {
     sync();
   }, [isLoaded, user, getOrCreateByClerkId]);
 
+  useEffect(() => {
+    if (!teams || teams.length === 0) {
+      setSelectedTeamId(undefined);
+      return;
+    }
+    setSelectedTeamId((current) => {
+      if (current && teams.some((team) => team._id === current)) {
+        return current;
+      }
+      return teams[0]._id;
+    });
+  }, [teams]);
+
+  useEffect(() => {
+    if (currentUser && currentUser.onboardingCompleted === false) {
+      router.push("/onboarding");
+    }
+  }, [currentUser, router]);
+
+  const availableTeams = useMemo(
+    () =>
+      (teams ?? []).map((team) => ({
+        _id: team._id,
+        name: team.name,
+      })),
+    [teams]
+  );
+
   const openNewBoardDialog = useCallback(() => {
     setNewBoardTitle("");
+    setNewBoardScope(convexOrg ? "organization" : "personal");
     setShowNewBoard(true);
     setTimeout(() => newBoardInputRef.current?.focus(), 0);
-  }, []);
+  }, [convexOrg]);
 
   const handleCreateBoard = useCallback(async () => {
-    if (!convexUserId) return;
     const title = newBoardTitle.trim() || "Untitled board";
     setShowNewBoard(false);
-    const boardId = await createBoard({
+    const payload: {
+      title: string;
+      scope: ProjectScope;
+      organizationId?: Id<"organizations">;
+      teamId?: Id<"teams">;
+    } = {
       title,
-      ownerId: convexUserId,
-    });
+      scope: newBoardScope,
+    };
+    if (newBoardScope === "organization" && convexOrg?._id) {
+      payload.organizationId = convexOrg._id;
+    }
+    if (newBoardScope === "team" && selectedTeamId) {
+      payload.teamId = selectedTeamId;
+      if (convexOrg?._id) {
+        payload.organizationId = convexOrg._id;
+      }
+    }
+    const boardId = await createBoard(payload);
     window.location.href = `/board/${boardId}`;
-  }, [convexUserId, createBoard, newBoardTitle]);
+  }, [createBoard, newBoardTitle, newBoardScope, convexOrg?._id, selectedTeamId]);
 
   const handleScheduled = useCallback((meetingId: Id<"meetings">) => {
     setShowScheduler(false);
     window.location.href = `/meeting/${meetingId}`;
   }, []);
 
-  useEffect(() => {
-    if (boardAction?.action === "rename") {
-      setRenameValue(boardAction.title);
-      setTimeout(() => renameInputRef.current?.focus(), 0);
-    }
-  }, [boardAction?.action, boardAction?.title]);
-
-  const openBoardAction = useCallback(
-    (boardId: Id<"boards">, action: BoardAction, title: string) => {
-      setBoardAction({ boardId, action, title });
+  const handleDeleteBoard = useCallback(
+    async (boardId: Id<"boards">) => {
+      await removeBoard({ boardId });
     },
-    []
+    [removeBoard]
   );
-
-  const closeBoardAction = useCallback(() => {
-    setBoardAction(null);
-    setShareEmail("");
-  }, []);
-
-  const handleRenameSave = useCallback(async () => {
-    if (!boardAction || boardAction.action !== "rename") return;
-    const trimmed = renameValue.trim();
-    if (trimmed) {
-      await updateTitle({ boardId: boardAction.boardId, title: trimmed });
-    }
-    closeBoardAction();
-  }, [boardAction, renameValue, updateTitle, closeBoardAction]);
-
-  const handlePrioritySave = useCallback(
-    async (priority: "low" | "medium" | "high" | null) => {
-      if (!boardAction || boardAction.action !== "priority") return;
-      await updatePriority({
-        boardId: boardAction.boardId,
-        priority: priority ?? undefined,
-      });
-      closeBoardAction();
-    },
-    [boardAction, updatePriority, closeBoardAction]
-  );
-
-  const handleDeleteConfirm = useCallback(async () => {
-    if (!boardAction || boardAction.action !== "delete") return;
-    await removeBoard({ boardId: boardAction.boardId });
-    closeBoardAction();
-  }, [boardAction, removeBoard, closeBoardAction]);
-
-  const handleDeleteAllConfirm = useCallback(async () => {
-    if (!convexUserId) return;
-    await removeAllBoards({ ownerId: convexUserId });
-    setShowDeleteAllConfirm(false);
-  }, [convexUserId, removeAllBoards]);
-
-  const handleDeleteAllMeetingsConfirm = useCallback(async () => {
-    if (!convexUserId) return;
-    await removeAllMeetings({ hostId: convexUserId });
-    setShowDeleteAllMeetingsConfirm(false);
-  }, [convexUserId, removeAllMeetings]);
-
-  const handleAddShare = useCallback(async () => {
-    if (!boardAction || boardAction.action !== "share" || !shareEmail.trim())
-      return;
-    try {
-      await addShare({
-        boardId: boardAction.boardId,
-        email: shareEmail.trim().toLowerCase(),
-        role: shareRole,
-      });
-      setShareEmail("");
-    } catch (err) {
-      console.error(err);
-      alert(
-        err instanceof Error ? err.message : "Failed to add share. User may not exist."
-      );
-    }
-  }, [boardAction, shareEmail, shareRole, addShare]);
-
-  const handleRemoveShare = useCallback(
-    async (userId: Id<"users">) => {
-      if (!boardAction || boardAction.action !== "share") return;
-      await removeShare({ boardId: boardAction.boardId, userId });
-    },
-    [boardAction, removeShare]
-  );
-
-  const handleGenerateShareLink = useCallback(async () => {
-    if (!boardAction || boardAction.action !== "share") return;
-    await generateShareLink({ boardId: boardAction.boardId });
-  }, [boardAction, generateShareLink]);
-
-  const handleRevokeShareLink = useCallback(async () => {
-    if (!boardAction || boardAction.action !== "share") return;
-    await revokeShareLink({ boardId: boardAction.boardId });
-    closeBoardAction();
-  }, [boardAction, revokeShareLink]);
 
   if (!isLoaded) {
     return (
@@ -242,8 +188,7 @@ export default function DashboardPage() {
         {showScheduler && convexUserId && (
           <div className="mb-10 max-w-md">
             <MeetingScheduler
-              hostId={convexUserId}
-              boardId={boards?.[0]?._id}
+              boardId={personalBoards?.[0]?._id}
               onScheduled={handleScheduled}
             />
           </div>
@@ -251,45 +196,94 @@ export default function DashboardPage() {
 
         <div className="grid gap-8 md:grid-cols-2">
           <section>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-brown-900">
-                Your boards
-              </h2>
-              {boards && boards.length > 0 && (
-                <button
-                  onClick={() => setShowDeleteAllConfirm(true)}
-                  className="text-sm text-brown-500 hover:text-red-600 transition-colors duration-150"
-                >
-                  Delete all
-                </button>
-              )}
-            </div>
-            {!convexUserId ? (
-              <p className="text-brown-600">Loading…</p>
-            ) : boards === undefined ? (
-              <p className="text-brown-600">Loading…</p>
-            ) : boards.length === 0 ? (
-              <p className="text-brown-600">No boards yet. Create one to get started.</p>
+            <h2 className="mb-4 text-lg font-semibold text-brown-900">My projects</h2>
+            {personalBoards === undefined ? (
+              <p className="text-brown-600">Loading...</p>
+            ) : personalBoards.length === 0 ? (
+              <p className="text-brown-600">No personal boards yet.</p>
             ) : (
               <ul className="space-y-2">
-                {boards.map((board) => (
-                  <SwipeBoardCard
+                {personalBoards.map((board) => (
+                  <li
                     key={board._id}
-                    board={board}
-                    shareCount={board.shareCount}
-                    onRename={() =>
-                      openBoardAction(board._id, "rename", board.title)
-                    }
-                    onPriority={() =>
-                      openBoardAction(board._id, "priority", board.title)
-                    }
-                    onShare={() =>
-                      openBoardAction(board._id, "share", board.title)
-                    }
-                    onDelete={() =>
-                      openBoardAction(board._id, "delete", board.title)
-                    }
-                  />
+                    className="flex items-center justify-between rounded-lg border border-brown-200 bg-brown-50 px-3 py-2"
+                  >
+                    <Link href={`/board/${board._id}`} className="text-sm text-brown-900">
+                      {board.title}
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteBoard(board._id)}
+                      className="text-xs text-red-700 hover:text-red-800"
+                    >
+                      Delete
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section>
+            <h2 className="mb-4 text-lg font-semibold text-brown-900">Org projects</h2>
+            {!convexOrg ? (
+              <p className="text-brown-600">Select an organization to view org projects.</p>
+            ) : orgBoards === undefined ? (
+              <p className="text-brown-600">Loading...</p>
+            ) : orgBoards.length === 0 ? (
+              <p className="text-brown-600">No org projects yet.</p>
+            ) : (
+              <ul className="space-y-2">
+                {orgBoards.map((board) => (
+                  <li key={board._id}>
+                    <Link
+                      href={`/board/${board._id}`}
+                      className="block rounded-lg border border-brown-200 bg-brown-50 px-3 py-2 text-sm text-brown-900 hover:bg-brown-100"
+                    >
+                      {board.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-brown-900">Team projects</h2>
+              {teams && teams.length > 0 && (
+                <select
+                  value={selectedTeamId ?? ""}
+                  onChange={(event) =>
+                    setSelectedTeamId((event.target.value || undefined) as Id<"teams"> | undefined)
+                  }
+                  className="rounded-lg border border-brown-300 bg-brown-50 px-2 py-1 text-xs text-brown-900"
+                >
+                  {teams.map((team) => (
+                    <option key={team._id} value={team._id}>
+                      {team.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            {!selectedTeamId ? (
+              <p className="text-brown-600">No team selected.</p>
+            ) : teamBoards === undefined ? (
+              <p className="text-brown-600">Loading...</p>
+            ) : teamBoards.length === 0 ? (
+              <p className="text-brown-600">No team projects yet.</p>
+            ) : (
+              <ul className="space-y-2">
+                {teamBoards.map((board) => (
+                  <li key={board._id}>
+                    <Link
+                      href={`/board/${board._id}`}
+                      className="block rounded-lg border border-brown-200 bg-brown-50 px-3 py-2 text-sm text-brown-900 hover:bg-brown-100"
+                    >
+                      {board.title}
+                    </Link>
+                  </li>
                 ))}
               </ul>
             )}
@@ -297,22 +291,15 @@ export default function DashboardPage() {
 
           {sharedBoards && sharedBoards.length > 0 && (
             <section>
-              <h2 className="text-lg font-semibold text-brown-900 mb-4">
-                Shared with you
-              </h2>
+              <h2 className="mb-4 text-lg font-semibold text-brown-900">Shared with me</h2>
               <ul className="space-y-2">
                 {sharedBoards.map((board) => (
                   <li key={board._id}>
                     <Link
                       href={`/board/${board._id}`}
-                      className="block rounded-lg border border-brown-200 bg-brown-50 p-4 transition-colors duration-150 hover:bg-brown-100"
+                      className="block rounded-lg border border-brown-200 bg-brown-50 px-3 py-2 text-sm text-brown-900 hover:bg-brown-100"
                     >
-                      <span className="font-medium text-brown-900">
-                        {board.title}
-                      </span>
-                      <span className="ml-2 text-xs text-brown-500">
-                        ({board.role})
-                      </span>
+                      {board.title} ({board.role})
                     </Link>
                   </li>
                 ))}
@@ -321,58 +308,22 @@ export default function DashboardPage() {
           )}
 
           <section>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-brown-900">
-                Upcoming meetings
-              </h2>
-              {meetings && meetings.length > 0 && (
-                <button
-                  onClick={() => setShowDeleteAllMeetingsConfirm(true)}
-                  className="text-sm text-brown-500 hover:text-red-600 transition-colors duration-150"
-                >
-                  Delete all
-                </button>
-              )}
-            </div>
-            {!convexUserId ? (
-              <p className="text-brown-600">Loading…</p>
-            ) : meetings === undefined ? (
-              <p className="text-brown-600">Loading…</p>
+            <h2 className="mb-4 text-lg font-semibold text-brown-900">Upcoming meetings</h2>
+            {meetings === undefined ? (
+              <p className="text-brown-600">Loading...</p>
             ) : meetings.length === 0 ? (
               <p className="text-brown-600">No meetings scheduled.</p>
             ) : (
               <ul className="space-y-2">
                 {meetings
-                  .filter((m) => m.status !== "ended")
+                  .filter((meeting) => meeting.status !== "ended")
                   .map((meeting) => (
                     <li key={meeting._id}>
                       <Link
                         href={`/meeting/${meeting._id}`}
-                        className="flex items-center gap-2 rounded-lg border border-brown-200 bg-brown-50 p-4 transition-colors duration-150 hover:bg-brown-100"
+                        className="block rounded-lg border border-brown-200 bg-brown-50 px-3 py-2 text-sm text-brown-900 hover:bg-brown-100"
                       >
-                        <span className="font-medium text-brown-900">
-                          {meeting.title}
-                        </span>
-                        <span
-                          className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-brown-200 text-brown-700"
-                          title={
-                            meeting.platform === "zoom"
-                              ? "Zoom"
-                              : meeting.platform === "google_meet"
-                                ? "Google Meet"
-                                : "Ideata Video"
-                          }
-                        >
-                          {meeting.platform === "zoom"
-                            ? "Zoom"
-                            : meeting.platform === "google_meet"
-                              ? "Meet"
-                              : "Video"}
-                        </span>
-                        <span className="text-sm text-brown-600"> — </span>
-                        <span className="text-sm text-brown-600">
-                          {new Date(meeting.scheduledAt).toLocaleString()}
-                        </span>
+                        {meeting.title} - {new Date(meeting.scheduledAt).toLocaleString()}
                       </Link>
                     </li>
                   ))}
@@ -399,6 +350,14 @@ export default function DashboardPage() {
               placeholder="e.g. Sprint Planning Ideas"
               className="mb-4 w-full rounded-lg border border-brown-300 bg-brown-50 px-3 py-2 text-sm text-brown-900 placeholder:text-brown-400 outline-none focus:border-brown-500"
             />
+            <ProjectScopePicker
+              allowOrganization={Boolean(convexOrg)}
+              teams={availableTeams}
+              scope={newBoardScope}
+              teamId={selectedTeamId}
+              onScopeChange={setNewBoardScope}
+              onTeamChange={setSelectedTeamId}
+            />
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setShowNewBoard(false)}
@@ -408,281 +367,10 @@ export default function DashboardPage() {
               </button>
               <button
                 onClick={handleCreateBoard}
-                disabled={!convexUserId}
+                disabled={newBoardScope === "team" && !selectedTeamId}
                 className="rounded-lg bg-brown-800 px-4 py-2 text-sm font-medium text-brown-50 hover:bg-brown-900 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Create
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {boardAction?.action === "rename" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-sm rounded-xl border border-brown-200 bg-white p-6 shadow-lg">
-            <h2 className="mb-4 text-lg font-semibold text-brown-900">
-              Rename board
-            </h2>
-            <input
-              ref={renameInputRef}
-              type="text"
-              value={renameValue}
-              onChange={(e) => setRenameValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleRenameSave();
-              }}
-              className="mb-4 w-full rounded-lg border border-brown-300 bg-brown-50 px-3 py-2 text-sm text-brown-900 outline-none focus:border-brown-500"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={closeBoardAction}
-                className="rounded-lg border border-brown-300 bg-brown-50 px-4 py-2 text-sm font-medium text-brown-800 hover:bg-brown-100"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleRenameSave}
-                className="rounded-lg bg-brown-800 px-4 py-2 text-sm font-medium text-brown-50 hover:bg-brown-900"
-              >
-                Save
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {boardAction?.action === "priority" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-sm rounded-xl border border-brown-200 bg-white p-6 shadow-lg">
-            <h2 className="mb-4 text-lg font-semibold text-brown-900">
-              Set priority
-            </h2>
-            <div className="mb-4 flex flex-wrap gap-2">
-              {(["low", "medium", "high"] as const).map((p) => (
-                <button
-                  key={p}
-                  onClick={() => handlePrioritySave(p)}
-                  className="rounded-lg border border-brown-300 bg-brown-50 px-4 py-2 text-sm font-medium text-brown-800 capitalize hover:bg-brown-100"
-                >
-                  {p}
-                </button>
-              ))}
-              <button
-                onClick={() => handlePrioritySave(null)}
-                className="rounded-lg border border-brown-300 bg-brown-50 px-4 py-2 text-sm font-medium text-brown-600 hover:bg-brown-100"
-              >
-                Clear
-              </button>
-            </div>
-            <button
-              onClick={closeBoardAction}
-              className="rounded-lg border border-brown-300 bg-brown-50 px-4 py-2 text-sm font-medium text-brown-800 hover:bg-brown-100"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {boardAction?.action === "share" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-md rounded-xl border border-brown-200 bg-white p-6 shadow-lg">
-            <h2 className="mb-4 text-lg font-semibold text-brown-900">
-              Share board
-            </h2>
-            <div className="mb-4 space-y-4">
-              <div>
-                <p className="mb-2 text-sm font-medium text-brown-700">
-                  Invite by email
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="email"
-                    value={shareEmail}
-                    onChange={(e) => setShareEmail(e.target.value)}
-                    placeholder="email@example.com"
-                    className="flex-1 rounded-lg border border-brown-300 bg-brown-50 px-3 py-2 text-sm text-brown-900 placeholder:text-brown-400 outline-none focus:border-brown-500"
-                  />
-                  <select
-                    value={shareRole}
-                    onChange={(e) =>
-                      setShareRole(e.target.value as "viewer" | "editor")
-                    }
-                    className="rounded-lg border border-brown-300 bg-brown-50 px-3 py-2 text-sm text-brown-900"
-                  >
-                    <option value="viewer">Viewer</option>
-                    <option value="editor">Editor</option>
-                  </select>
-                  <button
-                    onClick={handleAddShare}
-                    disabled={!shareEmail.trim()}
-                    className="rounded-lg bg-brown-800 px-4 py-2 text-sm font-medium text-brown-50 hover:bg-brown-900 disabled:opacity-50"
-                  >
-                    Add
-                  </button>
-                </div>
-              </div>
-              {boardShares && boardShares.length > 0 && (
-                <div>
-                  <p className="mb-2 text-sm font-medium text-brown-700">
-                    People with access
-                  </p>
-                  <ul className="space-y-1">
-                    {boardShares.map((s) => (
-                      <li
-                        key={s._id}
-                        className="flex items-center justify-between rounded bg-brown-50 px-3 py-2 text-sm"
-                      >
-                        <span className="text-brown-900">
-                          {s.userName} ({s.userEmail})
-                        </span>
-                        <span className="text-brown-500 text-xs">{s.role}</span>
-                        <button
-                          onClick={() => handleRemoveShare(s.userId)}
-                          className="text-red-600 hover:text-red-700 text-xs"
-                        >
-                          Remove
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <div>
-                <p className="mb-2 text-sm font-medium text-brown-700">
-                  Share link
-                </p>
-                {boardForShareLink?.shareToken ? (
-                  <div className="space-y-2">
-                    <div className="flex gap-2">
-                      <input
-                        readOnly
-                        value={
-                          typeof window !== "undefined"
-                            ? `${window.location.origin}/board/shared/${boardForShareLink.shareToken}`
-                            : ""
-                        }
-                        className="flex-1 rounded-lg border border-brown-300 bg-brown-50 px-3 py-2 text-sm text-brown-900"
-                      />
-                      <button
-                        onClick={() => {
-                          if (typeof window !== "undefined") {
-                            navigator.clipboard.writeText(
-                              `${window.location.origin}/board/shared/${boardForShareLink.shareToken}`
-                            );
-                          }
-                        }}
-                        className="rounded-lg border border-brown-300 bg-brown-50 px-4 py-2 text-sm font-medium text-brown-800 hover:bg-brown-100"
-                      >
-                        Copy
-                      </button>
-                    </div>
-                    <button
-                      onClick={handleRevokeShareLink}
-                      className="text-sm text-red-600 hover:text-red-700"
-                    >
-                      Revoke link
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    onClick={handleGenerateShareLink}
-                    className="rounded-lg bg-brown-800 px-4 py-2 text-sm font-medium text-brown-50 hover:bg-brown-900"
-                  >
-                    Generate link
-                  </button>
-                )}
-              </div>
-            </div>
-            <button
-              onClick={closeBoardAction}
-              className="rounded-lg border border-brown-300 bg-brown-50 px-4 py-2 text-sm font-medium text-brown-800 hover:bg-brown-100"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
-
-      {boardAction?.action === "delete" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-sm rounded-xl border border-brown-200 bg-white p-6 shadow-lg">
-            <h2 className="mb-4 text-lg font-semibold text-brown-900">
-              Delete board
-            </h2>
-            <p className="mb-4 text-sm text-brown-600">
-              Are you sure you want to delete &quot;{boardAction.title}&quot;?
-              This cannot be undone.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={closeBoardAction}
-                className="rounded-lg border border-brown-300 bg-brown-50 px-4 py-2 text-sm font-medium text-brown-800 hover:bg-brown-100"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDeleteConfirm}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showDeleteAllConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-sm rounded-xl border border-brown-200 bg-white p-6 shadow-lg">
-            <h2 className="mb-4 text-lg font-semibold text-brown-900">
-              Delete all boards
-            </h2>
-            <p className="mb-4 text-sm text-brown-600">
-              Are you sure you want to delete all {boards?.length ?? 0} boards?
-              This cannot be undone.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setShowDeleteAllConfirm(false)}
-                className="rounded-lg border border-brown-300 bg-brown-50 px-4 py-2 text-sm font-medium text-brown-800 hover:bg-brown-100"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDeleteAllConfirm}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
-              >
-                Delete all
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showDeleteAllMeetingsConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-sm rounded-xl border border-brown-200 bg-white p-6 shadow-lg">
-            <h2 className="mb-4 text-lg font-semibold text-brown-900">
-              Delete all meetings
-            </h2>
-            <p className="mb-4 text-sm text-brown-600">
-              Are you sure you want to delete all {meetings?.length ?? 0} meetings?
-              This cannot be undone.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setShowDeleteAllMeetingsConfirm(false)}
-                className="rounded-lg border border-brown-300 bg-brown-50 px-4 py-2 text-sm font-medium text-brown-800 hover:bg-brown-100"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDeleteAllMeetingsConfirm}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
-              >
-                Delete all
               </button>
             </div>
           </div>

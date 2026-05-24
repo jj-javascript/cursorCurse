@@ -2,6 +2,8 @@ import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { v } from "convex/values";
 
+const internalAny = internal as any;
+
 function mapClerkOrgRole(role: string): "owner" | "admin" | "member" {
   if (role === "org:admin" || role === "admin") return "admin";
   if (role === "org:member" || role === "member") return "member";
@@ -56,7 +58,7 @@ export const handleClerkEvent = internalAction({
           image_url?: string;
           created_by?: string;
         };
-        await ctx.runMutation(internal.organizations.upsertFromWebhook, {
+        await ctx.runMutation(internalAny.organizations.upsertFromWebhook, {
           clerkOrgId: data.id,
           name: data.name,
           slug: data.slug,
@@ -68,7 +70,7 @@ export const handleClerkEvent = internalAction({
 
       case "organization.deleted": {
         const data = event.data as { id: string };
-        await ctx.runMutation(internal.organizations.removeFromWebhook, {
+        await ctx.runMutation(internalAny.organizations.removeFromWebhook, {
           clerkOrgId: data.id,
         });
         break;
@@ -98,7 +100,7 @@ export const handleClerkEvent = internalAction({
         const role = mapClerkOrgRole(
           data.role ?? data.public_metadata?.role ?? "member"
         );
-        await ctx.runMutation(internal.orgMembers.upsertFromWebhook, {
+        await ctx.runMutation(internalAny.orgMembers.upsertFromWebhook, {
           clerkOrgId,
           clerkUserId: publicUser.user_id,
           clerkMembershipId: data.id,
@@ -122,7 +124,7 @@ export const handleClerkEvent = internalAction({
           data.organization?.id ?? data.organization_id ?? "";
         const clerkUserId = data.public_user_data?.user_id;
         if (!clerkOrgId || !clerkUserId) break;
-        await ctx.runMutation(internal.orgMembers.removeFromWebhook, {
+        await ctx.runMutation(internalAny.orgMembers.removeFromWebhook, {
           clerkOrgId,
           clerkUserId,
         });
@@ -138,7 +140,7 @@ export const handleClerkEvent = internalAction({
           status?: string;
           expires_at?: number;
         };
-        await ctx.runMutation(internal.orgInvites.upsertFromWebhook, {
+        await ctx.runMutation(internalAny.orgInvites.upsertFromWebhook, {
           clerkInvitationId: data.id,
           clerkOrgId: data.organization_id,
           email: data.email_address,
@@ -158,7 +160,7 @@ export const handleClerkEvent = internalAction({
           role: string;
           status?: string;
         };
-        await ctx.runMutation(internal.orgInvites.upsertFromWebhook, {
+        await ctx.runMutation(internalAny.orgInvites.upsertFromWebhook, {
           clerkInvitationId: data.id,
           clerkOrgId: data.organization_id,
           email: data.email_address,
