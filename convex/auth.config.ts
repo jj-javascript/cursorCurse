@@ -1,7 +1,11 @@
+const issuerDomain =
+  process.env.CLERK_JWT_ISSUER_DOMAIN ??
+  "https://fit-earwig-37.clerk.accounts.dev";
+
 const config = {
   providers: [
     {
-      domain: "https://fit-earwig-37.clerk.accounts.dev",
+      domain: issuerDomain,
       applicationID: "convex",
     },
   ],

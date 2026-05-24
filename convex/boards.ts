@@ -1,20 +1,19 @@
-import { mutation, query } from "./_generated/server";
+import { ConvexError } from "convex/values";
+import { mutation, query, type QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
+import {
+  boardScope,
+  requireBoardAccess,
+  requireOrgMember,
+  requireTeamMember,
+  requireUser,
+} from "./lib/auth";
 
-export const create = mutation({
-  args: {
-    title: v.string(),
-    ownerId: v.id("users"),
-  },
-  returns: v.id("boards"),
-  handler: async (ctx, args) => {
-    return await ctx.db.insert("boards", {
-      title: args.title,
-      ownerId: args.ownerId,
-      elements: JSON.stringify([]),
-    });
-  },
-});
+const projectScope = v.union(
+  v.literal("personal"),
+  v.literal("organization"),
+  v.literal("team")
+);
 
 const boardReturnFields = {
   _id: v.id("boards"),
@@ -27,7 +26,67 @@ const boardReturnFields = {
     v.union(v.literal("low"), v.literal("medium"), v.literal("high"))
   ),
   shareToken: v.optional(v.string()),
+  scope: v.optional(projectScope),
+  organizationId: v.optional(v.id("organizations")),
+  teamId: v.optional(v.id("teams")),
 };
+
+export const create = mutation({
+  args: {
+    title: v.string(),
+    scope: v.optional(projectScope),
+    organizationId: v.optional(v.id("organizations")),
+    teamId: v.optional(v.id("teams")),
+  },
+  returns: v.id("boards"),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const scope = args.scope ?? "personal";
+
+    if (scope === "personal") {
+      return await ctx.db.insert("boards", {
+        title: args.title,
+        ownerId: user._id,
+        elements: JSON.stringify([]),
+        scope: "personal",
+      });
+    }
+
+    if (scope === "organization") {
+      if (!args.organizationId) {
+        throw new ConvexError("organizationId is required");
+      }
+      await requireOrgMember(ctx, args.organizationId, "member");
+      return await ctx.db.insert("boards", {
+        title: args.title,
+        ownerId: user._id,
+        elements: JSON.stringify([]),
+        scope: "organization",
+        organizationId: args.organizationId,
+      });
+    }
+
+    if (!args.teamId) {
+      throw new ConvexError("teamId is required for team projects");
+    }
+    const { team } = await requireTeamMember(ctx, args.teamId);
+    if (args.organizationId && args.organizationId !== team.organizationId) {
+      throw new ConvexError("Team does not belong to organization");
+    }
+    return await ctx.db.insert("boards", {
+      title: args.title,
+      ownerId: user._id,
+      elements: JSON.stringify([]),
+      scope: "team",
+      organizationId: team.organizationId,
+      teamId: args.teamId,
+    });
+  },
+});
+
+function isPersonalScope(scope?: "personal" | "organization" | "team") {
+  return !scope || scope === "personal";
+}
 
 export const get = query({
   args: { boardId: v.id("boards") },
@@ -49,38 +108,113 @@ export const list = query({
   },
 });
 
-export const listWithShareCounts = query({
-  args: { ownerId: v.id("users") },
+async function boardsWithShareCounts(
+  ctx: QueryCtx,
+  boards: Array<{
+    _id: import("./_generated/dataModel").Id<"boards">;
+    _creationTime: number;
+    title: string;
+    ownerId: import("./_generated/dataModel").Id<"users">;
+    elements: string;
+    thumbnailUrl?: string;
+    priority?: "low" | "medium" | "high";
+    shareToken?: string;
+    scope?: "personal" | "organization" | "team";
+    organizationId?: import("./_generated/dataModel").Id<"organizations">;
+    teamId?: import("./_generated/dataModel").Id<"teams">;
+  }>
+) {
+  const result = [];
+  for (const board of boards) {
+    const shares = await ctx.db
+      .query("boardShares")
+      .withIndex("by_board", (q) => q.eq("boardId", board._id))
+      .collect();
+    result.push({ ...board, shareCount: shares.length });
+  }
+  return result;
+}
+
+export const listPersonal = query({
+  args: {},
   returns: v.array(
     v.object({
-      _id: v.id("boards"),
-      _creationTime: v.number(),
-      title: v.string(),
-      ownerId: v.id("users"),
-      elements: v.string(),
-      thumbnailUrl: v.optional(v.string()),
-      priority: v.optional(
-        v.union(v.literal("low"), v.literal("medium"), v.literal("high"))
-      ),
-      shareToken: v.optional(v.string()),
+      ...boardReturnFields,
+      shareCount: v.number(),
+    })
+  ),
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    const boards = await ctx.db
+      .query("boards")
+      .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
+      .order("desc")
+      .collect();
+    const personal = boards.filter((b) => isPersonalScope(b.scope));
+    return await boardsWithShareCounts(ctx, personal);
+  },
+});
+
+export const listByOrg = query({
+  args: { organizationId: v.id("organizations") },
+  returns: v.array(
+    v.object({
+      ...boardReturnFields,
       shareCount: v.number(),
     })
   ),
   handler: async (ctx, args) => {
+    await requireOrgMember(ctx, args.organizationId, "member");
     const boards = await ctx.db
       .query("boards")
-      .withIndex("by_owner", (q) => q.eq("ownerId", args.ownerId))
+      .withIndex("by_org", (q) => q.eq("organizationId", args.organizationId))
       .order("desc")
       .collect();
-    const result: Array<typeof boards[0] & { shareCount: number }> = [];
-    for (const board of boards) {
-      const shares = await ctx.db
-        .query("boardShares")
-        .withIndex("by_board", (q) => q.eq("boardId", board._id))
-        .collect();
-      result.push({ ...board, shareCount: shares.length });
+    const orgBoards = boards.filter(
+      (b) => b.scope === "organization" || b.scope === "team"
+    );
+    return await boardsWithShareCounts(ctx, orgBoards);
+  },
+});
+
+export const listByTeam = query({
+  args: { teamId: v.id("teams") },
+  returns: v.array(
+    v.object({
+      ...boardReturnFields,
+      shareCount: v.number(),
+    })
+  ),
+  handler: async (ctx, args) => {
+    await requireTeamMember(ctx, args.teamId);
+    const boards = await ctx.db
+      .query("boards")
+      .withIndex("by_team", (q) => q.eq("teamId", args.teamId))
+      .collect();
+    return await boardsWithShareCounts(ctx, boards);
+  },
+});
+
+export const listWithShareCounts = query({
+  args: { ownerId: v.optional(v.id("users")) },
+  returns: v.array(
+    v.object({
+      ...boardReturnFields,
+      shareCount: v.number(),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    if (args.ownerId && args.ownerId !== user._id) {
+      throw new ConvexError("Cannot list boards for another user");
     }
-    return result;
+    const boards = await ctx.db
+      .query("boards")
+      .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
+      .order("desc")
+      .collect();
+    const personal = boards.filter((b) => isPersonalScope(b.scope));
+    return await boardsWithShareCounts(ctx, personal);
   },
 });
 
@@ -134,9 +268,15 @@ export const save = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const board = await ctx.db.get(args.boardId);
-    if (!board) {
-      throw new Error("Board not found");
+    const { board, user } = await requireBoardAccess(ctx, args.boardId);
+    const share = await ctx.db
+      .query("boardShares")
+      .withIndex("by_board_user", (q) =>
+        q.eq("boardId", board._id).eq("userId", user._id)
+      )
+      .first();
+    if (board.ownerId !== user._id && share?.role !== "editor") {
+      throw new ConvexError("Editor access required");
     }
     await ctx.db.patch(args.boardId, { elements: args.elements });
     return null;
@@ -150,8 +290,10 @@ export const updateTitle = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const board = await ctx.db.get(args.boardId);
-    if (!board) throw new Error("Board not found");
+    const { board, user } = await requireBoardAccess(ctx, args.boardId);
+    if (board.ownerId !== user._id) {
+      throw new ConvexError("Only the owner can rename this board");
+    }
     await ctx.db.patch(args.boardId, { title: args.title });
     return null;
   },
@@ -161,9 +303,9 @@ export const remove = mutation({
   args: { boardId: v.id("boards") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const board = await ctx.db.get(args.boardId);
-    if (!board) {
-      throw new Error("Board not found");
+    const { board, user } = await requireBoardAccess(ctx, args.boardId);
+    if (board.ownerId !== user._id) {
+      throw new ConvexError("Only the owner can delete this board");
     }
     const shares = await ctx.db
       .query("boardShares")
@@ -185,14 +327,19 @@ export const remove = mutation({
 });
 
 export const removeAllByOwner = mutation({
-  args: { ownerId: v.id("users") },
+  args: { ownerId: v.optional(v.id("users")) },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    if (args.ownerId && args.ownerId !== user._id) {
+      throw new ConvexError("Cannot delete boards for another user");
+    }
     const boards = await ctx.db
       .query("boards")
-      .withIndex("by_owner", (q) => q.eq("ownerId", args.ownerId))
+      .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
       .collect();
-    for (const board of boards) {
+    const personal = boards.filter((b) => isPersonalScope(b.scope));
+    for (const board of personal) {
       const shares = await ctx.db
         .query("boardShares")
         .withIndex("by_board", (q) => q.eq("boardId", board._id))

@@ -1,15 +1,99 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+const orgRole = v.union(
+  v.literal("owner"),
+  v.literal("admin"),
+  v.literal("member")
+);
+
+const teamRole = v.union(v.literal("lead"), v.literal("member"));
+
+const projectScope = v.union(
+  v.literal("personal"),
+  v.literal("organization"),
+  v.literal("team")
+);
+
+const inviteStatus = v.union(
+  v.literal("pending"),
+  v.literal("accepted"),
+  v.literal("revoked"),
+  v.literal("expired")
+);
+
 export default defineSchema({
   users: defineTable({
     clerkId: v.string(),
     name: v.string(),
     email: v.string(),
     avatarUrl: v.optional(v.string()),
+    onboardingCompleted: v.optional(v.boolean()),
+    lastActiveOrgClerkId: v.optional(v.string()),
   })
     .index("by_email", ["email"])
     .index("by_clerk_id", ["clerkId"]),
+
+  organizations: defineTable({
+    clerkOrgId: v.string(),
+    name: v.string(),
+    slug: v.string(),
+    imageUrl: v.optional(v.string()),
+    createdBy: v.id("users"),
+    createdAt: v.number(),
+  })
+    .index("by_clerk_org_id", ["clerkOrgId"])
+    .index("by_slug", ["slug"]),
+
+  orgMembers: defineTable({
+    organizationId: v.id("organizations"),
+    userId: v.id("users"),
+    clerkOrgId: v.string(),
+    clerkMembershipId: v.optional(v.string()),
+    role: orgRole,
+    joinedAt: v.number(),
+  })
+    .index("by_org", ["organizationId"])
+    .index("by_user", ["userId"])
+    .index("by_org_user", ["organizationId", "userId"])
+    .index("by_clerk_org", ["clerkOrgId"])
+    .index("by_clerk_org_user", ["clerkOrgId", "userId"]),
+
+  orgInvites: defineTable({
+    organizationId: v.id("organizations"),
+    clerkInvitationId: v.optional(v.string()),
+    email: v.string(),
+    role: v.union(v.literal("admin"), v.literal("member")),
+    status: inviteStatus,
+    invitedBy: v.id("users"),
+    invitedAt: v.number(),
+    expiresAt: v.optional(v.number()),
+  })
+    .index("by_org", ["organizationId"])
+    .index("by_email", ["email"])
+    .index("by_clerk_invitation_id", ["clerkInvitationId"])
+    .index("by_org_status", ["organizationId", "status"]),
+
+  teams: defineTable({
+    organizationId: v.id("organizations"),
+    name: v.string(),
+    description: v.optional(v.string()),
+    slug: v.optional(v.string()),
+    createdBy: v.id("users"),
+    createdAt: v.number(),
+  })
+    .index("by_org", ["organizationId"])
+    .index("by_org_name", ["organizationId", "name"]),
+
+  teamMembers: defineTable({
+    teamId: v.id("teams"),
+    userId: v.id("users"),
+    role: teamRole,
+    joinedAt: v.number(),
+  })
+    .index("by_team", ["teamId"])
+    .index("by_user", ["userId"])
+    .index("by_team_user", ["teamId", "userId"]),
 
   boards: defineTable({
     title: v.string(),
@@ -17,16 +101,17 @@ export default defineSchema({
     elements: v.string(),
     thumbnailUrl: v.optional(v.string()),
     priority: v.optional(
-      v.union(
-        v.literal("low"),
-        v.literal("medium"),
-        v.literal("high")
-      )
+      v.union(v.literal("low"), v.literal("medium"), v.literal("high"))
     ),
     shareToken: v.optional(v.string()),
+    scope: v.optional(projectScope),
+    organizationId: v.optional(v.id("organizations")),
+    teamId: v.optional(v.id("teams")),
   })
     .index("by_owner", ["ownerId"])
-    .index("by_share_token", ["shareToken"]),
+    .index("by_share_token", ["shareToken"])
+    .index("by_org", ["organizationId"])
+    .index("by_team", ["teamId"]),
 
   boardShares: defineTable({
     boardId: v.id("boards"),
@@ -57,9 +142,14 @@ export default defineSchema({
       v.literal("active"),
       v.literal("ended")
     ),
+    scope: v.optional(projectScope),
+    organizationId: v.optional(v.id("organizations")),
+    teamId: v.optional(v.id("teams")),
   })
     .index("by_host", ["hostId"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_org", ["organizationId"])
+    .index("by_team", ["teamId"]),
 
   meetingParticipants: defineTable({
     meetingId: v.id("meetings"),
