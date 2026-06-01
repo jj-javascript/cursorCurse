@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { internalMutation, query } from "./_generated/server";
 import { requireOrgMember, requireUser } from "./lib/auth";
 
 const memberReturn = v.object({
@@ -66,6 +67,43 @@ export const getMyMembership = query({
   },
 });
 
+export const getCurrentUserMembership = query({
+  args: {},
+  returns: v.union(
+    v.object({
+      _id: v.id("orgMembers"),
+      organizationId: v.id("organizations"),
+      clerkOrgId: v.string(),
+      role: v.union(
+        v.literal("owner"),
+        v.literal("admin"),
+        v.literal("member")
+      ),
+      organizationName: v.string(),
+    }),
+    v.null()
+  ),
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    const membership = await ctx.db
+      .query("orgMembers")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .first();
+    if (!membership) return null;
+
+    const org = await ctx.db.get(membership.organizationId);
+    if (!org) return null;
+
+    return {
+      _id: membership._id,
+      organizationId: membership.organizationId,
+      clerkOrgId: membership.clerkOrgId,
+      role: membership.role,
+      organizationName: org.name,
+    };
+  },
+});
+
 export const upsertFromWebhook = internalMutation({
   args: {
     clerkOrgId: v.string(),
@@ -121,10 +159,17 @@ export const upsertFromWebhook = internalMutation({
         clerkMembershipId: args.clerkMembershipId,
         clerkOrgId: args.clerkOrgId,
       });
+      if (user.accountType === "professional") {
+        await ctx.db.patch(user._id, {
+          pendingOrgJoin: false,
+          onboardingCompleted: true,
+          lastActiveOrgClerkId: args.clerkOrgId,
+        });
+      }
       return existing._id;
     }
 
-    return await ctx.db.insert("orgMembers", {
+    const memberId = await ctx.db.insert("orgMembers", {
       organizationId: org._id,
       userId: user._id,
       clerkOrgId: args.clerkOrgId,
@@ -132,6 +177,16 @@ export const upsertFromWebhook = internalMutation({
       role: args.role,
       joinedAt: Date.now(),
     });
+
+    if (user.accountType === "professional") {
+      await ctx.db.patch(user._id, {
+        pendingOrgJoin: false,
+        onboardingCompleted: true,
+        lastActiveOrgClerkId: args.clerkOrgId,
+      });
+    }
+
+    return memberId;
   },
 });
 
@@ -173,11 +228,15 @@ export const removeFromWebhook = internalMutation({
       }
     }
 
+    await ctx.scheduler.runAfter(0, internal.users.markPendingAfterOrgRemoval, {
+      userId: user._id,
+    });
+
     return null;
   },
 });
 
-export const updateRole = mutation({
+export const updateRoleInternal = internalMutation({
   args: {
     organizationId: v.id("organizations"),
     memberId: v.id("orgMembers"),
@@ -185,7 +244,6 @@ export const updateRole = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireOrgMember(ctx, args.organizationId, "admin");
     const member = await ctx.db.get(args.memberId);
     if (!member || member.organizationId !== args.organizationId) {
       throw new Error("Member not found");
@@ -198,14 +256,13 @@ export const updateRole = mutation({
   },
 });
 
-export const removeMember = mutation({
+export const removeMemberInternal = internalMutation({
   args: {
     organizationId: v.id("organizations"),
     memberId: v.id("orgMembers"),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireOrgMember(ctx, args.organizationId, "admin");
     const member = await ctx.db.get(args.memberId);
     if (!member || member.organizationId !== args.organizationId) {
       throw new Error("Member not found");
@@ -213,7 +270,24 @@ export const removeMember = mutation({
     if (member.role === "owner") {
       throw new Error("Cannot remove organization owner");
     }
+
+    const teamMemberships = await ctx.db
+      .query("teamMembers")
+      .withIndex("by_user", (q) => q.eq("userId", member.userId))
+      .collect();
+    for (const tm of teamMemberships) {
+      const team = await ctx.db.get(tm.teamId);
+      if (team?.organizationId === args.organizationId) {
+        await ctx.db.delete(tm._id);
+      }
+    }
+
     await ctx.db.delete(args.memberId);
+
+    await ctx.scheduler.runAfter(0, internal.users.markPendingAfterOrgRemoval, {
+      userId: member.userId,
+    });
+
     return null;
   },
 });

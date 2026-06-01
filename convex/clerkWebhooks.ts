@@ -33,6 +33,7 @@ export const handleClerkEvent = internalAction({
           last_name?: string;
           image_url?: string;
           email_addresses?: Array<{ email_address: string }>;
+          public_metadata?: { accountType?: "personal" | "professional" };
         };
         const email =
           data.email_addresses?.[0]?.email_address ?? "";
@@ -45,6 +46,7 @@ export const handleClerkEvent = internalAction({
           name,
           email,
           avatarUrl: data.image_url,
+          accountType: data.public_metadata?.accountType,
         });
         break;
       }

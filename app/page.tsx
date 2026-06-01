@@ -23,10 +23,16 @@ export default function Home() {
             </p>
             <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
               <Link
-                href="/signup"
+                href="/signup/personal"
                 className="rounded-lg bg-brown-800 px-6 py-3.5 text-base font-medium text-brown-50 hover:bg-brown-900 transition-colors"
               >
-                Start brainstorming free
+                Start personally
+              </Link>
+              <Link
+                href="/signup/professional"
+                className="rounded-lg border border-brown-300 bg-brown-50 px-6 py-3.5 text-base font-medium text-brown-800 hover:bg-brown-100 transition-colors"
+              >
+                Start professionally
               </Link>
               <Link
                 href="#how-it-works"

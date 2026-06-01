@@ -10,10 +10,21 @@
 
 import type * as ai from "../ai.js";
 import type * as boards from "../boards.js";
+import type * as clerkActions from "../clerkActions.js";
+import type * as clerkWebhooks from "../clerkWebhooks.js";
 import type * as email from "../email.js";
+import type * as http from "../http.js";
+import type * as lib_auth from "../lib/auth.js";
+import type * as lib_orgFields from "../lib/orgFields.js";
+import type * as lib_userFields from "../lib/userFields.js";
 import type * as livekit from "../livekit.js";
 import type * as meetingInvites from "../meetingInvites.js";
 import type * as meetings from "../meetings.js";
+import type * as orgInvites from "../orgInvites.js";
+import type * as orgMembers from "../orgMembers.js";
+import type * as organizations from "../organizations.js";
+import type * as teamMembers from "../teamMembers.js";
+import type * as teams from "../teams.js";
 import type * as users from "../users.js";
 
 import type {
@@ -25,10 +36,21 @@ import type {
 declare const fullApi: ApiFromModules<{
   ai: typeof ai;
   boards: typeof boards;
+  clerkActions: typeof clerkActions;
+  clerkWebhooks: typeof clerkWebhooks;
   email: typeof email;
+  http: typeof http;
+  "lib/auth": typeof lib_auth;
+  "lib/orgFields": typeof lib_orgFields;
+  "lib/userFields": typeof lib_userFields;
   livekit: typeof livekit;
   meetingInvites: typeof meetingInvites;
   meetings: typeof meetings;
+  orgInvites: typeof orgInvites;
+  orgMembers: typeof orgMembers;
+  organizations: typeof organizations;
+  teamMembers: typeof teamMembers;
+  teams: typeof teams;
   users: typeof users;
 }>;
 

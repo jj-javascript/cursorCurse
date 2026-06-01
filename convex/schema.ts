@@ -22,12 +22,21 @@ const inviteStatus = v.union(
   v.literal("expired")
 );
 
+const accountType = v.union(
+  v.literal("personal"),
+  v.literal("professional")
+);
+
 export default defineSchema({
   users: defineTable({
     clerkId: v.string(),
     name: v.string(),
     email: v.string(),
     avatarUrl: v.optional(v.string()),
+    accountType: v.optional(accountType),
+    jobTitle: v.optional(v.string()),
+    company: v.optional(v.string()),
+    pendingOrgJoin: v.optional(v.boolean()),
     onboardingCompleted: v.optional(v.boolean()),
     lastActiveOrgClerkId: v.optional(v.string()),
   })
@@ -38,12 +47,14 @@ export default defineSchema({
     clerkOrgId: v.string(),
     name: v.string(),
     slug: v.string(),
+    domain: v.optional(v.string()),
     imageUrl: v.optional(v.string()),
     createdBy: v.id("users"),
     createdAt: v.number(),
   })
     .index("by_clerk_org_id", ["clerkOrgId"])
-    .index("by_slug", ["slug"]),
+    .index("by_slug", ["slug"])
+    .index("by_domain", ["domain"]),
 
   orgMembers: defineTable({
     organizationId: v.id("organizations"),

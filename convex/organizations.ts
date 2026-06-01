@@ -5,22 +5,11 @@ import {
   query,
 } from "./_generated/server";
 import { requireOrgMember, requireUser } from "./lib/auth";
+import { organizationReturn } from "./lib/orgFields";
 
 export const getByClerkOrgId = query({
   args: { clerkOrgId: v.string() },
-  returns: v.union(
-    v.object({
-      _id: v.id("organizations"),
-      _creationTime: v.number(),
-      clerkOrgId: v.string(),
-      name: v.string(),
-      slug: v.string(),
-      imageUrl: v.optional(v.string()),
-      createdBy: v.id("users"),
-      createdAt: v.number(),
-    }),
-    v.null()
-  ),
+  returns: v.union(organizationReturn, v.null()),
   handler: async (ctx, args) => {
     await requireUser(ctx);
     return await ctx.db
@@ -32,22 +21,37 @@ export const getByClerkOrgId = query({
 
 export const get = query({
   args: { organizationId: v.id("organizations") },
-  returns: v.union(
-    v.object({
-      _id: v.id("organizations"),
-      _creationTime: v.number(),
-      clerkOrgId: v.string(),
-      name: v.string(),
-      slug: v.string(),
-      imageUrl: v.optional(v.string()),
-      createdBy: v.id("users"),
-      createdAt: v.number(),
-    }),
-    v.null()
-  ),
+  returns: v.union(organizationReturn, v.null()),
   handler: async (ctx, args) => {
     await requireOrgMember(ctx, args.organizationId, "member");
     return await ctx.db.get(args.organizationId);
+  },
+});
+
+export const findByDomain = query({
+  args: { domain: v.string() },
+  returns: v.union(organizationReturn, v.null()),
+  handler: async (ctx, args) => {
+    await requireUser(ctx);
+    const normalized = args.domain.trim().toLowerCase();
+    if (!normalized) return null;
+    return await ctx.db
+      .query("organizations")
+      .withIndex("by_domain", (q) => q.eq("domain", normalized))
+      .first();
+  },
+});
+
+export const searchByName = query({
+  args: { query: v.string() },
+  returns: v.array(organizationReturn),
+  handler: async (ctx, args) => {
+    await requireUser(ctx);
+    const normalized = args.query.trim().toLowerCase();
+    if (!normalized) return [];
+
+    const orgs = await ctx.db.query("organizations").collect();
+    return orgs.filter((org) => org.name.toLowerCase().includes(normalized));
   },
 });
 
@@ -60,6 +64,7 @@ export const listForCurrentUser = query({
       clerkOrgId: v.string(),
       name: v.string(),
       slug: v.string(),
+      domain: v.optional(v.string()),
       imageUrl: v.optional(v.string()),
       createdBy: v.id("users"),
       createdAt: v.number(),
@@ -94,6 +99,7 @@ export const upsertFromWebhook = internalMutation({
     slug: v.string(),
     imageUrl: v.optional(v.string()),
     creatorClerkId: v.optional(v.string()),
+    domain: v.optional(v.string()),
   },
   returns: v.id("organizations"),
   handler: async (ctx, args) => {
@@ -107,6 +113,7 @@ export const upsertFromWebhook = internalMutation({
         name: args.name,
         slug: args.slug,
         imageUrl: args.imageUrl,
+        ...(args.domain !== undefined ? { domain: args.domain } : {}),
       });
       return existing._id;
     }
@@ -131,10 +138,28 @@ export const upsertFromWebhook = internalMutation({
       clerkOrgId: args.clerkOrgId,
       name: args.name,
       slug: args.slug,
+      domain: args.domain,
       imageUrl: args.imageUrl,
       createdBy,
       createdAt: Date.now(),
     });
+  },
+});
+
+export const setDomain = internalMutation({
+  args: {
+    clerkOrgId: v.string(),
+    domain: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const org = await ctx.db
+      .query("organizations")
+      .withIndex("by_clerk_org_id", (q) => q.eq("clerkOrgId", args.clerkOrgId))
+      .first();
+    if (!org) return null;
+    await ctx.db.patch(org._id, { domain: args.domain.trim().toLowerCase() });
+    return null;
   },
 });
 
@@ -184,6 +209,7 @@ export const ensureConvexOrg = mutation({
     name: v.string(),
     slug: v.string(),
     imageUrl: v.optional(v.string()),
+    domain: v.optional(v.string()),
   },
   returns: v.id("organizations"),
   handler: async (ctx, args) => {
@@ -192,12 +218,20 @@ export const ensureConvexOrg = mutation({
       .query("organizations")
       .withIndex("by_clerk_org_id", (q) => q.eq("clerkOrgId", args.clerkOrgId))
       .first();
-    if (existing) return existing._id;
+    if (existing) {
+      if (args.domain && !existing.domain) {
+        await ctx.db.patch(existing._id, {
+          domain: args.domain.trim().toLowerCase(),
+        });
+      }
+      return existing._id;
+    }
 
     const orgId = await ctx.db.insert("organizations", {
       clerkOrgId: args.clerkOrgId,
       name: args.name,
       slug: args.slug,
+      domain: args.domain?.trim().toLowerCase(),
       imageUrl: args.imageUrl,
       createdBy: user._id,
       createdAt: Date.now(),

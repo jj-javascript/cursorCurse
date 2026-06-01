@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useOrganizationList, useUser } from "@clerk/nextjs";
-import { useMutation } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Navbar } from "../../../components/Navbar";
 
@@ -12,7 +12,10 @@ function InviteAcceptContent() {
   const searchParams = useSearchParams();
   const { user, isLoaded } = useUser();
   const { setActive } = useOrganizationList();
-  const completeOnboarding = useMutation(api.users.completeOnboarding);
+  const setUserAccountType = useAction(api.clerkActions.setUserAccountType);
+  const completeProfessionalOnboarding = useMutation(
+    api.users.completeProfessionalOnboarding
+  );
   const [status, setStatus] = useState("Preparing your workspace...");
 
   const clerkOrgId = useMemo(
@@ -25,17 +28,27 @@ function InviteAcceptContent() {
 
   useEffect(() => {
     const run = async () => {
-      if (!isLoaded || !user) return;
+      if (!isLoaded) return;
+
+      if (!user) {
+        router.replace(
+          `/signup/professional${clerkOrgId ? `?redirect_url=/invite/accept?organization_id=${clerkOrgId}` : ""}`
+        );
+        return;
+      }
+
       if (!clerkOrgId) {
-        setStatus("Invite accepted. You can continue to your dashboard.");
+        setStatus("Invite accepted. Redirecting...");
+        router.replace("/onboarding/professional");
         return;
       }
 
       try {
+        await setUserAccountType({ accountType: "professional" });
         await setActive?.({ organization: clerkOrgId });
-        await completeOnboarding({ mode: "organization", clerkOrgId });
+        await completeProfessionalOnboarding({ clerkOrgId });
         setStatus("Invite accepted. Redirecting to your organization...");
-        router.push("/org");
+        router.replace("/org");
       } catch (error) {
         setStatus(
           error instanceof Error
@@ -45,7 +58,15 @@ function InviteAcceptContent() {
       }
     };
     run();
-  }, [clerkOrgId, completeOnboarding, isLoaded, router, setActive, user]);
+  }, [
+    clerkOrgId,
+    completeProfessionalOnboarding,
+    isLoaded,
+    router,
+    setActive,
+    setUserAccountType,
+    user,
+  ]);
 
   return (
     <div className="min-h-screen bg-brown-100/40">

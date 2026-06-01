@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOrganization, useUser } from "@clerk/nextjs";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Navbar } from "../../components/Navbar";
@@ -15,6 +15,7 @@ export default function DashboardPage() {
   const apiAny = api as any;
   const router = useRouter();
   const { user, isLoaded } = useUser();
+  const { isAuthenticated, isLoading: isConvexAuthLoading } = useConvexAuth();
   const { organization } = useOrganization();
   const [convexUserId, setConvexUserId] = useState<Id<"users"> | null>(null);
   const [selectedTeamId, setSelectedTeamId] = useState<Id<"teams"> | undefined>(undefined);
@@ -23,12 +24,15 @@ export default function DashboardPage() {
   const [showNewBoard, setShowNewBoard] = useState(false);
   const [newBoardTitle, setNewBoardTitle] = useState("");
   const newBoardInputRef = useRef<HTMLInputElement>(null);
+  const canRunAuthedQueries = isAuthenticated;
   const getOrCreateByClerkId = useMutation(api.users.getOrCreateByClerkId);
   const createBoard = useMutation(api.boards.create);
   const removeBoard = useMutation(api.boards.remove);
   const convexOrg = useQuery(
     apiAny.organizations.getByClerkOrgId,
-    organization?.id ? { clerkOrgId: organization.id } : "skip"
+    canRunAuthedQueries && organization?.id
+      ? { clerkOrgId: organization.id }
+      : "skip"
   );
   const teams = useQuery(
     apiAny.teamMembers.listTeamsForCurrentUser,
@@ -41,7 +45,10 @@ export default function DashboardPage() {
         role: "lead" | "member";
       }>
     | undefined;
-  const personalBoards = useQuery(api.boards.listPersonal, {});
+  const personalBoards = useQuery(
+    api.boards.listPersonal,
+    canRunAuthedQueries ? {} : "skip"
+  );
   const orgBoards = useQuery(
     api.boards.listByOrg,
     convexOrg?._id ? { organizationId: convexOrg._id } : "skip"
@@ -58,7 +65,7 @@ export default function DashboardPage() {
   const currentUser = useQuery(api.users.getCurrent, convexUserId ? {} : "skip");
 
   useEffect(() => {
-    if (!isLoaded || !user) return;
+    if (!isLoaded || !user || !isAuthenticated) return;
     const sync = async () => {
       const id = await getOrCreateByClerkId({
         clerkId: user.id,
@@ -69,7 +76,7 @@ export default function DashboardPage() {
       setConvexUserId(id);
     };
     sync();
-  }, [isLoaded, user, getOrCreateByClerkId]);
+  }, [isLoaded, user, isAuthenticated, getOrCreateByClerkId]);
 
   useEffect(() => {
     if (!teams || teams.length === 0) {
@@ -85,8 +92,19 @@ export default function DashboardPage() {
   }, [teams]);
 
   useEffect(() => {
-    if (currentUser && currentUser.onboardingCompleted === false) {
-      router.push("/onboarding");
+    if (!currentUser) return;
+
+    if (currentUser.pendingOrgJoin) {
+      router.push("/onboarding/pending");
+      return;
+    }
+
+    if (currentUser.onboardingCompleted === false) {
+      if (currentUser.accountType === "professional") {
+        router.push("/onboarding/professional");
+      } else {
+        router.push("/onboarding/personal");
+      }
     }
   }, [currentUser, router]);
 
@@ -143,7 +161,7 @@ export default function DashboardPage() {
     [removeBoard]
   );
 
-  if (!isLoaded) {
+  if (!isLoaded || isConvexAuthLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <p className="text-brown-600">Loading…</p>

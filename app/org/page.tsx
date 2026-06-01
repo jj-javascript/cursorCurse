@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useOrganization } from "@clerk/nextjs";
-import { useQuery } from "convex/react";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useOrganization, useOrganizationList, useUser } from "@clerk/nextjs";
+import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Navbar } from "../../components/Navbar";
@@ -12,10 +14,22 @@ import { OrgMembersPanel } from "../../components/org/OrgMembersPanel";
 
 export default function OrgPage() {
   const apiAny = api as any;
+  const router = useRouter();
+  const { user, isLoaded } = useUser();
+  const { isAuthenticated, isLoading: isConvexAuthLoading } = useConvexAuth();
   const { organization } = useOrganization();
+  const { setActive } = useOrganizationList();
+  const canRunAuthedQueries = isAuthenticated;
+  const currentUser = useQuery(api.users.getCurrent, canRunAuthedQueries ? {} : "skip");
+  const membership = useQuery(
+    apiAny.orgMembers.getCurrentUserMembership,
+    canRunAuthedQueries ? {} : "skip"
+  );
   const convexOrg = useQuery(
     apiAny.organizations.getByClerkOrgId,
-    organization?.id ? { clerkOrgId: organization.id } : "skip"
+    canRunAuthedQueries && organization?.id
+      ? { clerkOrgId: organization.id }
+      : "skip"
   ) as
     | {
         _id: Id<"organizations">;
@@ -43,6 +57,50 @@ export default function OrgPage() {
         role: "admin" | "member";
       }>
     | undefined;
+
+  useEffect(() => {
+    if (!membership || organization) return;
+    setActive?.({ organization: membership.clerkOrgId }).catch(() => {});
+  }, [membership, organization, setActive]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+
+    if (currentUser.accountType === "personal") {
+      router.replace("/dashboard");
+      return;
+    }
+
+    if (currentUser.pendingOrgJoin) {
+      router.replace("/onboarding/pending");
+      return;
+    }
+
+    if (currentUser.onboardingCompleted === false) {
+      router.replace("/onboarding/professional");
+      return;
+    }
+
+    if (membership === null) {
+      router.replace("/onboarding/pending");
+    }
+  }, [currentUser, membership, router]);
+
+  if (!isLoaded || isConvexAuthLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-brown-600">Loading…</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-brown-600">Please sign in to manage your organization.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-brown-100/40">

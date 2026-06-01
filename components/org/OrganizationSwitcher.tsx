@@ -6,13 +6,14 @@ import {
   useOrganization,
   useOrganizationList,
 } from "@clerk/nextjs";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 
 export function OrganizationSwitcher() {
   const { organization } = useOrganization();
   const { setActive } = useOrganizationList();
   const setActiveOrg = useMutation(api.users.setActiveOrg);
+  const currentUser = useQuery(api.users.getCurrent, {});
 
   const activeLabel = useMemo(() => {
     if (!organization) {
@@ -21,12 +22,20 @@ export function OrganizationSwitcher() {
     return organization.name;
   }, [organization]);
 
+  const isProfessional = currentUser?.accountType === "professional";
+
   const switchToPersonal = async () => {
     await setActive?.({ organization: null });
     await setActiveOrg({ clerkOrgId: undefined });
   };
 
-  const redirectUrl = "/onboarding";
+  if (isProfessional) {
+    return (
+      <span className="hidden text-xs text-brown-500 md:inline">
+        {organization?.name ?? "Organization"}
+      </span>
+    );
+  }
 
   return (
     <div className="flex items-center gap-2">
@@ -40,9 +49,9 @@ export function OrganizationSwitcher() {
       </button>
       <ClerkOrganizationSwitcher
         hidePersonal
-        afterCreateOrganizationUrl={redirectUrl}
-        afterSelectOrganizationUrl={redirectUrl}
-        afterLeaveOrganizationUrl={redirectUrl}
+        afterCreateOrganizationUrl="/onboarding/professional"
+        afterSelectOrganizationUrl="/org"
+        afterLeaveOrganizationUrl="/dashboard"
       />
     </div>
   );
