@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useOrganizationList, useUser } from "@clerk/nextjs";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Navbar } from "../../../components/Navbar";
 import { extractEmailDomain } from "../../../lib/emailDomain";
@@ -14,6 +14,7 @@ export default function ProfessionalOnboardingPage() {
   const apiAny = api as any;
   const router = useRouter();
   const { user, isLoaded } = useUser();
+  const { isLoading: isConvexLoading, isAuthenticated } = useConvexAuth();
   const { setActive } = useOrganizationList();
   const saveProfessionalProfile = useMutation(api.users.saveProfessionalProfile);
   const setPendingOrgJoin = useMutation(api.users.setPendingOrgJoin);
@@ -114,6 +115,11 @@ export default function ProfessionalOnboardingPage() {
     const trimmedCompany = company.trim();
     if (!trimmedTitle || !trimmedCompany) return;
 
+    if (!isAuthenticated) {
+      setError("Authentication in progress, please wait...");
+      return;
+    }
+
     setLoading(true);
     setError(null);
     setDetectingDone(false);
@@ -158,7 +164,7 @@ export default function ProfessionalOnboardingPage() {
     }
   };
 
-  if (!isLoaded) {
+  if (!isLoaded || isConvexLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <p className="text-brown-600">Loading...</p>
@@ -220,10 +226,10 @@ export default function ProfessionalOnboardingPage() {
             </label>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !isAuthenticated}
               className="mt-6 w-full rounded-lg bg-brown-800 px-4 py-2.5 text-sm font-medium text-brown-50 hover:bg-brown-900 disabled:opacity-60"
             >
-              {loading ? "Saving..." : "Continue"}
+              {loading ? "Saving..." : !isAuthenticated ? "Connecting..." : "Continue"}
             </button>
           </form>
         )}

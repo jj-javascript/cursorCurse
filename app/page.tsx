@@ -35,12 +35,31 @@ export default function Home() {
                 Start professionally
               </Link>
               <Link
-                href="#how-it-works"
+                href="/pricing"
                 className="rounded-lg border border-brown-300 bg-brown-50 px-6 py-3.5 text-base font-medium text-brown-800 hover:bg-brown-100 transition-colors"
               >
-                See how it works
+                View pricing
               </Link>
             </div>
+          </div>
+        </section>
+
+        {/* Pricing teaser */}
+        <section id="pricing" className="border-t border-brown-200 py-16">
+          <div className="mx-auto max-w-3xl px-6 text-center">
+            <h2 className="text-2xl font-semibold text-brown-900">
+              AI-powered design, when you need it
+            </h2>
+            <p className="mt-3 text-brown-600">
+              Free collaborative boards for every team. Upgrade to Ideata AI for
+              style transfer, color transforms, and visual generation.
+            </p>
+            <Link
+              href="/pricing"
+              className="mt-6 inline-flex rounded-lg bg-brown-800 px-6 py-3 text-sm font-medium text-brown-50 hover:bg-brown-900"
+            >
+              See pricing
+            </Link>
           </div>
         </section>
 

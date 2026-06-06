@@ -8,6 +8,34 @@ const internalAny = internal as any;
 const http = httpRouter();
 
 http.route({
+  path: "/stripe-webhook",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const payload = await request.text();
+    const signature = request.headers.get("stripe-signature");
+    if (!signature) {
+      return new Response("Missing stripe-signature header", { status: 400 });
+    }
+
+    try {
+      await ctx.runAction(internalAny.stripeWebhooks.handleStripeEvent, {
+        payload,
+        signature,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Webhook processing failed";
+      return new Response(message, { status: 400 });
+    }
+
+    return new Response(JSON.stringify({ received: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }),
+});
+
+http.route({
   path: "/clerk-webhook",
   method: "POST",
   handler: httpAction(async (ctx, request) => {

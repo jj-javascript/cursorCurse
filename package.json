@@ -14,7 +14,8 @@
     "test:pw:headed": "playwright test --headed",
     "test:pw:ui": "playwright test --ui",
     "test:pw:setup": "playwright test --project=setup",
-    "test:pw:report": "playwright show-report"
+    "test:pw:report": "playwright show-report",
+    "seed:stripe-plans": "node scripts/seed-stripe-plans.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "^6.0.0",
@@ -29,6 +30,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "resend": "^6.9.2",
+    "stripe": "^22.2.0",
     "svix": "^1.94.0"
   },
   "devDependencies": {

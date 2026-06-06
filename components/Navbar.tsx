@@ -81,7 +81,7 @@ function NavLinks({ layout, onNavigate }: NavLinksProps) {
         <Link href="/#features" className={linkClass} onClick={onNavigate}>
           Features
         </Link>
-        <Link href="/#pricing" className={linkClass} onClick={onNavigate}>
+        <Link href="/pricing" className={linkClass} onClick={onNavigate}>
           Pricing
         </Link>
         <Link href="/login" className={linkClass} onClick={onNavigate}>
@@ -106,6 +106,9 @@ function NavLinks({ layout, onNavigate }: NavLinksProps) {
       <SignedIn>
         <Link href="/profile" className={linkClass} onClick={onNavigate}>
           Profile
+        </Link>
+        <Link href="/settings/billing" className={linkClass} onClick={onNavigate}>
+          Billing
         </Link>
         <ProfessionalOrgLink layout={layout} onNavigate={onNavigate} />
         <div

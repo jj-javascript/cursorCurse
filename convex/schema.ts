@@ -27,6 +27,15 @@ const accountType = v.union(
   v.literal("professional")
 );
 
+const subscriptionStatus = v.union(
+  v.literal("active"),
+  v.literal("past_due"),
+  v.literal("canceled"),
+  v.literal("trialing")
+);
+
+const planType = v.union(v.literal("personal"), v.literal("org"));
+
 export default defineSchema({
   users: defineTable({
     clerkId: v.string(),
@@ -39,9 +48,11 @@ export default defineSchema({
     pendingOrgJoin: v.optional(v.boolean()),
     onboardingCompleted: v.optional(v.boolean()),
     lastActiveOrgClerkId: v.optional(v.string()),
+    stripeCustomerId: v.optional(v.string()),
   })
     .index("by_email", ["email"])
-    .index("by_clerk_id", ["clerkId"]),
+    .index("by_clerk_id", ["clerkId"])
+    .index("by_stripe_customer_id", ["stripeCustomerId"]),
 
   organizations: defineTable({
     clerkOrgId: v.string(),
@@ -51,10 +62,12 @@ export default defineSchema({
     imageUrl: v.optional(v.string()),
     createdBy: v.id("users"),
     createdAt: v.number(),
+    stripeCustomerId: v.optional(v.string()),
   })
     .index("by_clerk_org_id", ["clerkOrgId"])
     .index("by_slug", ["slug"])
-    .index("by_domain", ["domain"]),
+    .index("by_domain", ["domain"])
+    .index("by_stripe_customer_id", ["stripeCustomerId"]),
 
   orgMembers: defineTable({
     organizationId: v.id("organizations"),
@@ -181,6 +194,46 @@ export default defineSchema({
   })
     .index("by_meeting", ["meetingId"])
     .index("by_email", ["email"]),
+
+  plans: defineTable({
+    stripeProductId: v.string(),
+    stripePriceId: v.string(),
+    name: v.string(),
+    type: planType,
+    seatLimit: v.optional(v.number()),
+    monthlyPrice: v.number(),
+    features: v.array(v.string()),
+    active: v.boolean(),
+  })
+    .index("by_stripe_price_id", ["stripePriceId"])
+    .index("by_type", ["type"]),
+
+  subscriptions: defineTable({
+    stripeSubscriptionId: v.string(),
+    stripeCustomerId: v.string(),
+    stripePriceId: v.string(),
+    planId: v.id("plans"),
+    userId: v.optional(v.id("users")),
+    organizationId: v.optional(v.id("organizations")),
+    status: subscriptionStatus,
+    currentPeriodStart: v.number(),
+    currentPeriodEnd: v.number(),
+    cancelAtPeriodEnd: v.boolean(),
+  })
+    .index("by_stripe_subscription_id", ["stripeSubscriptionId"])
+    .index("by_stripe_customer_id", ["stripeCustomerId"])
+    .index("by_user", ["userId"])
+    .index("by_org", ["organizationId"]),
+
+  aiUsage: defineTable({
+    userId: v.id("users"),
+    organizationId: v.optional(v.id("organizations")),
+    feature: v.string(),
+    usedAt: v.number(),
+    boardId: v.optional(v.id("boards")),
+  })
+    .index("by_user_month", ["userId", "usedAt"])
+    .index("by_org_month", ["organizationId", "usedAt"]),
 
   boardPresence: defineTable({
     boardId: v.id("boards"),

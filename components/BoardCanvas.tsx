@@ -14,6 +14,7 @@ import type { BinaryFiles } from "@excalidraw/excalidraw/types";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { AiToolbar } from "./AiToolbar";
 
 const SAVE_DEBOUNCE_MS = 300;
 const PRESENCE_THROTTLE_MS = 100;
@@ -61,6 +62,19 @@ export function BoardCanvas({ boardId, currentUser, onAddImageRef }: BoardCanvas
   const lastPresenceRef = useRef<number>(0);
   const initialLoadDone = useRef(false);
   const isRemoteUpdateRef = useRef(false);
+
+  const applyAiElements = useCallback(
+    (elements: unknown[]) => {
+      if (!excalidrawAPI) return;
+      isRemoteUpdateRef.current = true;
+      excalidrawAPI.updateScene({
+        elements: elements as ExcalidrawElement[],
+        captureUpdate: 1 as any,
+      });
+      isRemoteUpdateRef.current = false;
+    },
+    [excalidrawAPI]
+  );
 
   const addImageElement = useCallback(
     async (url: string) => {
@@ -353,7 +367,14 @@ export function BoardCanvas({ boardId, currentUser, onAddImageRef }: BoardCanvas
   }
 
   return (
-    <div className="h-full w-full">
+    <div className="relative h-full w-full">
+      <div className="absolute right-4 top-4 z-10">
+        <AiToolbar
+          boardId={boardId}
+          organizationId={board.organizationId}
+          onApplyElements={applyAiElements}
+        />
+      </div>
       <Excalidraw
         excalidrawAPI={(api) => {
           setExcalidrawAPI(api);

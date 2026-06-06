@@ -115,6 +115,14 @@ export default function OrgPage() {
               Manage members, invites, and teams.
             </p>
           </div>
+          {convexOrg && (
+            <Link
+              href="/org/settings/billing"
+              className="rounded-lg border border-brown-300 bg-white px-4 py-2 text-sm font-medium text-brown-800 hover:bg-brown-50"
+            >
+              Billing & AI
+            </Link>
+          )}
         </div>
 
         {!organization ? (

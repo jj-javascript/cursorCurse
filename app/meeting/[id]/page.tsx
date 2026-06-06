@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { useUser } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -11,12 +10,21 @@ import { Navbar } from "../../../components/Navbar";
 import { FloatingVideoPanel } from "../../../components/FloatingVideoPanel";
 import { BoardCanvas } from "../../../components/BoardCanvas";
 import { AiIdeaInput } from "../../../components/AiIdeaInput";
+import { useConvexUserBootstrap } from "../../../hooks/useConvexUserBootstrap";
 
 export default function MeetingPage() {
   const params = useParams();
   const meetingId = params.id as Id<"meetings">;
-  const { user, isLoaded } = useUser();
-  const [convexUserId, setConvexUserId] = useState<Id<"users"> | null>(null);
+  const {
+    convexUserId,
+    isBootstrapping,
+    isConvexAuthLoading,
+    isAuthenticated,
+    isLoaded,
+    clerkUser: user,
+    syncError,
+    retry,
+  } = useConvexUserBootstrap();
   const [roomName, setRoomName] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -25,7 +33,6 @@ export default function MeetingPage() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const joinMeeting = useMutation(api.meetings.join);
-  const getOrCreateByClerkId = useMutation(api.users.getOrCreateByClerkId);
   const inviteToMeeting = useMutation(api.meetingInvites.invite);
   const removeInvite = useMutation(api.meetingInvites.removeInvite);
   const meeting = useQuery(api.meetings.get, { meetingId });
@@ -38,20 +45,6 @@ export default function MeetingPage() {
   });
 
   const isHost = meeting && convexUserId && meeting.hostId === convexUserId;
-
-  useEffect(() => {
-    if (!isLoaded || !user) return;
-    const sync = async () => {
-      const id = await getOrCreateByClerkId({
-        clerkId: user.id,
-        name: user.fullName ?? user.firstName ?? "User",
-        email: user.primaryEmailAddress?.emailAddress ?? "",
-        avatarUrl: user.imageUrl,
-      });
-      setConvexUserId(id);
-    };
-    sync();
-  }, [isLoaded, user, getOrCreateByClerkId]);
 
   const handleJoin = useCallback(async () => {
     if (!convexUserId) return;
@@ -105,7 +98,7 @@ export default function MeetingPage() {
     [removeInvite]
   );
 
-  if (!isLoaded || meeting === undefined) {
+  if (!isLoaded || isConvexAuthLoading || meeting === undefined) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <p className="text-brown-600">Loading meeting…</p>
@@ -117,6 +110,37 @@ export default function MeetingPage() {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <p className="text-brown-600">Please sign in to join the meeting.</p>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-brown-600">Connecting your account…</p>
+      </div>
+    );
+  }
+
+  if (isBootstrapping) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-brown-600">Setting up your profile…</p>
+      </div>
+    );
+  }
+
+  if (syncError) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6">
+        <p className="text-center text-brown-600">{syncError}</p>
+        <button
+          type="button"
+          onClick={retry}
+          className="rounded-lg bg-brown-800 px-4 py-2.5 text-sm font-medium text-brown-50 hover:bg-brown-900"
+        >
+          Try again
+        </button>
       </div>
     );
   }
@@ -154,7 +178,11 @@ export default function MeetingPage() {
               Invite
             </button>
           )}
-          <AiIdeaInput onAddImage={handleAddImage} />
+          <AiIdeaInput
+            onAddImage={handleAddImage}
+            boardId={meeting.boardId}
+            organizationId={meeting.organizationId}
+          />
         </div>
       </header>
 

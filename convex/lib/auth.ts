@@ -165,3 +165,87 @@ export async function requireBoardAccess(ctx: Ctx, boardId: Id<"boards">) {
   const user = await requireUser(ctx);
   return { board, user };
 }
+
+export type AiFeature = "style_transfer" | "color_scheme" | "visual_gen";
+
+const ENTITLED_SUBSCRIPTION_STATUSES = new Set([
+  "active",
+  "trialing",
+  "past_due",
+]);
+
+function hasEntitledSubscription(
+  subscription: { status: string } | null | undefined
+) {
+  return (
+    !!subscription && ENTITLED_SUBSCRIPTION_STATUSES.has(subscription.status)
+  );
+}
+
+export async function hasAiAccess(
+  ctx: Ctx,
+  _feature: AiFeature,
+  boardId?: Id<"boards">
+): Promise<boolean> {
+  const user = await requireUser(ctx);
+
+  const personalSub = await ctx.db
+    .query("subscriptions")
+    .withIndex("by_user", (q) => q.eq("userId", user._id))
+    .first();
+
+  if (hasEntitledSubscription(personalSub)) {
+    return true;
+  }
+
+  if (boardId) {
+    const board = await ctx.db.get(boardId);
+    if (board?.organizationId) {
+      const orgSub = await ctx.db
+        .query("subscriptions")
+        .withIndex("by_org", (q) =>
+          q.eq("organizationId", board.organizationId!)
+        )
+        .first();
+
+      if (hasEntitledSubscription(orgSub)) {
+        const membership = await getOrgMembership(
+          ctx,
+          board.organizationId,
+          user._id
+        );
+        if (membership) return true;
+      }
+    }
+  }
+
+  const memberships = await ctx.db
+    .query("orgMembers")
+    .withIndex("by_user", (q) => q.eq("userId", user._id))
+    .collect();
+
+  for (const membership of memberships) {
+    const orgSub = await ctx.db
+      .query("subscriptions")
+      .withIndex("by_org", (q) =>
+        q.eq("organizationId", membership.organizationId)
+      )
+      .first();
+    if (hasEntitledSubscription(orgSub)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export async function requireAiAccess(
+  ctx: Ctx,
+  feature: AiFeature,
+  boardId?: Id<"boards">
+) {
+  const hasAccess = await hasAiAccess(ctx, feature, boardId);
+  if (!hasAccess) {
+    throw new ConvexError({ code: "SUBSCRIPTION_REQUIRED", feature });
+  }
+}

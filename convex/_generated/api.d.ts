@@ -9,6 +9,8 @@
  */
 
 import type * as ai from "../ai.js";
+import type * as aiUsage from "../aiUsage.js";
+import type * as billing from "../billing.js";
 import type * as boards from "../boards.js";
 import type * as clerkActions from "../clerkActions.js";
 import type * as clerkWebhooks from "../clerkWebhooks.js";
@@ -23,6 +25,11 @@ import type * as meetings from "../meetings.js";
 import type * as orgInvites from "../orgInvites.js";
 import type * as orgMembers from "../orgMembers.js";
 import type * as organizations from "../organizations.js";
+import type * as plans from "../plans.js";
+import type * as seedPlans from "../seedPlans.js";
+import type * as stripeActions from "../stripeActions.js";
+import type * as stripeWebhooks from "../stripeWebhooks.js";
+import type * as subscriptions from "../subscriptions.js";
 import type * as teamMembers from "../teamMembers.js";
 import type * as teams from "../teams.js";
 import type * as users from "../users.js";
@@ -35,6 +42,8 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   ai: typeof ai;
+  aiUsage: typeof aiUsage;
+  billing: typeof billing;
   boards: typeof boards;
   clerkActions: typeof clerkActions;
   clerkWebhooks: typeof clerkWebhooks;
@@ -49,6 +58,11 @@ declare const fullApi: ApiFromModules<{
   orgInvites: typeof orgInvites;
   orgMembers: typeof orgMembers;
   organizations: typeof organizations;
+  plans: typeof plans;
+  seedPlans: typeof seedPlans;
+  stripeActions: typeof stripeActions;
+  stripeWebhooks: typeof stripeWebhooks;
+  subscriptions: typeof subscriptions;
   teamMembers: typeof teamMembers;
   teams: typeof teams;
   users: typeof users;

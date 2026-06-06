@@ -3,9 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { api } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
+import { UpgradeModal } from "./UpgradeModal";
 
 interface AiIdeaInputProps {
   onAddImage?: (url: string) => Promise<void>;
+  boardId?: Id<"boards">;
+  organizationId?: Id<"organizations">;
+}
+
+function isSubscriptionError(error: unknown) {
+  if (!(error instanceof Error)) return false;
+  return (
+    error.message.includes("SUBSCRIPTION_REQUIRED") ||
+    error.message.includes("subscription")
+  );
 }
 
 interface SpeechRecognitionResult {
@@ -46,13 +58,18 @@ declare global {
   }
 }
 
-export function AiIdeaInput({ onAddImage }: AiIdeaInputProps) {
+export function AiIdeaInput({
+  onAddImage,
+  boardId,
+  organizationId,
+}: AiIdeaInputProps) {
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [status, setStatus] = useState<"idle" | "listening" | "processing">(
     "idle"
   );
   const [error, setError] = useState<string | null>(null);
+  const [showUpgrade, setShowUpgrade] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const transcriptRef = useRef("");
   const generateVisual = useAction(api.ai.generateVisual);
@@ -72,16 +89,26 @@ export function AiIdeaInput({ onAddImage }: AiIdeaInputProps) {
       setStatus("processing");
       setError(null);
       try {
-        const { url } = await generateVisual({ transcribedText: text });
+        const { url } = await generateVisual({
+          transcribedText: text,
+          boardId,
+        });
         await onAddImageRef.current(url);
         setTranscript("");
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to generate visual");
+        if (isSubscriptionError(err)) {
+          setShowUpgrade(true);
+          setError(null);
+        } else {
+          setError(
+            err instanceof Error ? err.message : "Failed to generate visual"
+          );
+        }
       } finally {
         setStatus("idle");
       }
     },
-    [generateVisual]
+    [boardId, generateVisual]
   );
 
   const startListening = useCallback(() => {
@@ -200,6 +227,13 @@ export function AiIdeaInput({ onAddImage }: AiIdeaInputProps) {
       {error && (
         <p className="text-center text-sm text-red-600">{error}</p>
       )}
+      <UpgradeModal
+        open={showUpgrade}
+        onClose={() => setShowUpgrade(false)}
+        feature="Speech-to-visual generation"
+        organizationId={organizationId}
+        defaultType={organizationId ? "org" : "personal"}
+      />
     </div>
   );
 }

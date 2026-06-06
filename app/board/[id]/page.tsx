@@ -142,7 +142,11 @@ export default function BoardPage() {
           )}
         </div>
         <div className="flex items-center gap-4">
-          <AiIdeaInput onAddImage={handleAddImage} />
+          <AiIdeaInput
+            onAddImage={handleAddImage}
+            boardId={boardId}
+            organizationId={board?.organizationId}
+          />
         </div>
       </header>
       <main className="flex-1 min-h-0">

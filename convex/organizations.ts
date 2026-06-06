@@ -7,6 +7,18 @@ import {
 import { requireOrgMember, requireUser } from "./lib/auth";
 import { organizationReturn } from "./lib/orgFields";
 
+export const getBySlug = query({
+  args: { slug: v.string() },
+  returns: v.union(organizationReturn, v.null()),
+  handler: async (ctx, args) => {
+    await requireUser(ctx);
+    return await ctx.db
+      .query("organizations")
+      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
+      .first();
+  },
+});
+
 export const getByClerkOrgId = query({
   args: { clerkOrgId: v.string() },
   returns: v.union(organizationReturn, v.null()),

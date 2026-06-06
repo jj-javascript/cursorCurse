@@ -3,36 +3,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useOrganization, useUser } from "@clerk/nextjs";
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useOrganization } from "@clerk/nextjs";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Navbar } from "../../components/Navbar";
 import { MeetingScheduler } from "../../components/MeetingScheduler";
 import { ProjectScopePicker, type ProjectScope } from "../../components/org/ProjectScopePicker";
+import { useConvexUserBootstrap } from "../../hooks/useConvexUserBootstrap";
 
 export default function DashboardPage() {
   const apiAny = api as any;
   const router = useRouter();
-  const { user, isLoaded } = useUser();
-  const { isAuthenticated, isLoading: isConvexAuthLoading } = useConvexAuth();
   const { organization } = useOrganization();
-  const [convexUserId, setConvexUserId] = useState<Id<"users"> | null>(null);
+  const {
+    currentUser,
+    convexUserId,
+    userReady,
+    isBootstrapping,
+    isConvexAuthLoading,
+    isAuthenticated,
+    isLoaded,
+    clerkUser: user,
+    syncError,
+    retry,
+  } = useConvexUserBootstrap();
   const [selectedTeamId, setSelectedTeamId] = useState<Id<"teams"> | undefined>(undefined);
   const [newBoardScope, setNewBoardScope] = useState<ProjectScope>("personal");
   const [showScheduler, setShowScheduler] = useState(false);
   const [showNewBoard, setShowNewBoard] = useState(false);
   const [newBoardTitle, setNewBoardTitle] = useState("");
   const newBoardInputRef = useRef<HTMLInputElement>(null);
-  const canRunAuthedQueries = isAuthenticated;
-  const getOrCreateByClerkId = useMutation(api.users.getOrCreateByClerkId);
   const createBoard = useMutation(api.boards.create);
   const removeBoard = useMutation(api.boards.remove);
   const convexOrg = useQuery(
     apiAny.organizations.getByClerkOrgId,
-    canRunAuthedQueries && organization?.id
-      ? { clerkOrgId: organization.id }
-      : "skip"
+    userReady && organization?.id ? { clerkOrgId: organization.id } : "skip"
   );
   const teams = useQuery(
     apiAny.teamMembers.listTeamsForCurrentUser,
@@ -45,10 +51,7 @@ export default function DashboardPage() {
         role: "lead" | "member";
       }>
     | undefined;
-  const personalBoards = useQuery(
-    api.boards.listPersonal,
-    canRunAuthedQueries ? {} : "skip"
-  );
+  const personalBoards = useQuery(api.boards.listPersonal, userReady ? {} : "skip");
   const orgBoards = useQuery(
     api.boards.listByOrg,
     convexOrg?._id ? { organizationId: convexOrg._id } : "skip"
@@ -57,26 +60,8 @@ export default function DashboardPage() {
     api.boards.listByTeam,
     selectedTeamId ? { teamId: selectedTeamId } : "skip"
   );
-  const sharedBoards = useQuery(
-    api.boards.listSharedWithMe,
-    convexUserId ? {} : "skip"
-  );
-  const meetings = useQuery(api.meetings.list, convexUserId ? {} : "skip");
-  const currentUser = useQuery(api.users.getCurrent, convexUserId ? {} : "skip");
-
-  useEffect(() => {
-    if (!isLoaded || !user || !isAuthenticated) return;
-    const sync = async () => {
-      const id = await getOrCreateByClerkId({
-        clerkId: user.id,
-        name: user.fullName ?? user.firstName ?? "User",
-        email: user.primaryEmailAddress?.emailAddress ?? "",
-        avatarUrl: user.imageUrl,
-      });
-      setConvexUserId(id);
-    };
-    sync();
-  }, [isLoaded, user, isAuthenticated, getOrCreateByClerkId]);
+  const sharedBoards = useQuery(api.boards.listSharedWithMe, userReady ? {} : "skip");
+  const meetings = useQuery(api.meetings.list, userReady ? {} : "skip");
 
   useEffect(() => {
     if (!teams || teams.length === 0) {
@@ -177,6 +162,53 @@ export default function DashboardPage() {
     );
   }
 
+  if (!isAuthenticated) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-brown-600">Connecting your account…</p>
+      </div>
+    );
+  }
+
+  if (currentUser === undefined) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-brown-600">Loading…</p>
+      </div>
+    );
+  }
+
+  if (currentUser === null && isBootstrapping) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-brown-600">Setting up your profile…</p>
+      </div>
+    );
+  }
+
+  if (syncError) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6">
+        <p className="text-center text-brown-600">{syncError}</p>
+        <button
+          type="button"
+          onClick={retry}
+          className="rounded-lg bg-brown-800 px-4 py-2.5 text-sm font-medium text-brown-50 hover:bg-brown-900"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (!userReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-brown-600">Loading…</p>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar />
@@ -215,7 +247,9 @@ export default function DashboardPage() {
         <div className="grid gap-8 md:grid-cols-2">
           <section>
             <h2 className="mb-4 text-lg font-semibold text-brown-900">My projects</h2>
-            {personalBoards === undefined ? (
+            {!userReady ? (
+              <p className="text-brown-600">Setting up your account…</p>
+            ) : personalBoards === undefined ? (
               <p className="text-brown-600">Loading...</p>
             ) : personalBoards.length === 0 ? (
               <p className="text-brown-600">No personal boards yet.</p>
@@ -327,7 +361,9 @@ export default function DashboardPage() {
 
           <section>
             <h2 className="mb-4 text-lg font-semibold text-brown-900">Upcoming meetings</h2>
-            {meetings === undefined ? (
+            {!userReady ? (
+              <p className="text-brown-600">Setting up your account…</p>
+            ) : meetings === undefined ? (
               <p className="text-brown-600">Loading...</p>
             ) : meetings.length === 0 ? (
               <p className="text-brown-600">No meetings scheduled.</p>
