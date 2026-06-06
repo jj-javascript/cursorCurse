@@ -19,8 +19,11 @@ export default function PersonalBillingPage() {
   const apiAny = api as any;
   const searchParams = useSearchParams();
   const subscription = useQuery(api.subscriptions.getPersonalSubscription);
+  const personalPlans = useQuery(api.plans.listByType, { type: "personal" });
   const createPortalSession = useAction(apiAny.stripeActions.createPortalSession);
+  const createCheckoutSession = useAction(apiAny.stripeActions.createCheckoutSession);
   const [loading, setLoading] = useState(false);
+  const [loadingPriceId, setLoadingPriceId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
@@ -39,6 +42,21 @@ export default function PersonalBillingPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open billing portal");
       setLoading(false);
+    }
+  }
+
+  async function handleCheckout(priceId: string) {
+    setLoadingPriceId(priceId);
+    setError(null);
+    try {
+      const { url } = await createCheckoutSession({
+        priceId,
+        isOrgSubscription: false,
+      });
+      window.location.href = url;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start checkout");
+      setLoadingPriceId(null);
     }
   }
 
@@ -105,12 +123,53 @@ export default function PersonalBillingPage() {
                 Upgrade to unlock AI style transfer, color transformation, and
                 visual generation on your boards.
               </p>
-              <Link
-                href="/pricing"
-                className="mt-6 inline-flex rounded-lg bg-brown-800 px-4 py-2.5 text-sm font-medium text-brown-50 hover:bg-brown-900"
-              >
-                View plans
-              </Link>
+
+              <div className="mt-6 grid gap-4">
+                {personalPlans === undefined ? (
+                  <p className="text-sm text-brown-600">Loading plans...</p>
+                ) : personalPlans.length === 0 ? (
+                  <p className="text-sm text-brown-600">
+                    No plans available yet.{" "}
+                    <Link href="/pricing" className="underline">
+                      View pricing
+                    </Link>
+                  </p>
+                ) : (
+                  personalPlans.map((plan) => (
+                    <div
+                      key={plan._id}
+                      className="rounded-xl border border-brown-200 bg-brown-50/50 p-5"
+                    >
+                      <h3 className="text-lg font-semibold text-brown-900">
+                        {plan.name}
+                      </h3>
+                      <p className="mt-1 text-2xl font-semibold text-brown-800">
+                        {formatPrice(plan.monthlyPrice)}
+                        <span className="text-sm font-normal text-brown-500">/mo</span>
+                      </p>
+                      <ul className="mt-4 space-y-2 text-sm text-brown-700">
+                        {plan.features.map((feature) => (
+                          <li key={feature}>• {feature}</li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        onClick={() => handleCheckout(plan.stripePriceId)}
+                        disabled={loadingPriceId === plan.stripePriceId}
+                        className="mt-5 w-full rounded-lg bg-brown-800 px-4 py-2.5 text-sm font-medium text-brown-50 hover:bg-brown-900 disabled:opacity-60"
+                      >
+                        {loadingPriceId === plan.stripePriceId
+                          ? "Redirecting..."
+                          : "Start 14-day trial"}
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <p className="mt-4 text-xs text-brown-500">
+                All plans include a 14-day free trial. Cancel anytime.
+              </p>
             </>
           )}
         </div>

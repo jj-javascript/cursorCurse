@@ -62,6 +62,10 @@ export default function DashboardPage() {
   );
   const sharedBoards = useQuery(api.boards.listSharedWithMe, userReady ? {} : "skip");
   const meetings = useQuery(api.meetings.list, userReady ? {} : "skip");
+  const accessStatus = useQuery(
+    api.subscriptions.getAiAccessStatus,
+    userReady ? {} : "skip"
+  );
 
   useEffect(() => {
     if (!teams || teams.length === 0) {
@@ -234,6 +238,26 @@ export default function DashboardPage() {
             </button>
           </div>
         </div>
+
+        {accessStatus && !accessStatus.hasAccess && (
+          <div className="mb-6 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-5 py-4">
+            <div>
+              <p className="text-sm font-medium text-amber-900">
+                Unlock AI design features
+              </p>
+              <p className="mt-0.5 text-xs text-amber-700">
+                Style transfer, color transformation, and speech-to-visual — start
+                a 14-day free trial.
+              </p>
+            </div>
+            <Link
+              href="/settings/billing"
+              className="ml-6 shrink-0 rounded-lg bg-brown-800 px-4 py-2 text-sm font-medium text-brown-50 hover:bg-brown-900"
+            >
+              Upgrade to Pro
+            </Link>
+          </div>
+        )}
 
         {showScheduler && convexUserId && (
           <div className="mb-10 max-w-md">
